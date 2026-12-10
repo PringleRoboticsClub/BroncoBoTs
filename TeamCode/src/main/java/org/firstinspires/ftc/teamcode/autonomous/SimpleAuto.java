@@ -8,17 +8,16 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.config.RobotConfig;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
-import org.firstinspires.ftc.teamcode.subsystems.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.VoltageMonitor;
 import org.firstinspires.ftc.teamcode.teleop.SimpleTeleOp;
 
 /**
- * Simple autonomous for the MAIN (BIOBUZZ) robot. No Pedro, Pinpoint, camera or turret:
+ * Simple autonomous for the MAIN (BIOBUZZ) robot. No Pedro, Pinpoint or turret/hood aiming (they are not touched):
  *   1. spin up the shooter (same power as Simple TeleOp) and wait SPINUP_SEC (3 s)
- *   2. open the gate and run the intake for FEED_SEC (5 s) to shoot the preloads
- *   3. stop shooter + intake, close the gate
+ *   2. run both intake motors (FEED) for FEED_SEC (5 s) to shoot the preloads
+ *   3. stop shooter + intake
  *   4. drive FORWARD DRIVE_INCHES (12 in = 1 ft) using the drive-motor encoders only
  *
  * The drive motors' encoder cables must be plugged in. Wheel directions come from Drivetrain.
@@ -51,9 +50,6 @@ public class SimpleAuto extends LinearOpMode {
 
         Shooter shooter = new Shooter(hardwareMap, new VoltageMonitor(hardwareMap));
         Intake intake = new Intake(hardwareMap);
-        Gate gate = new Gate(hardwareMap); // homes the gate at INIT
-        gate.close();
-        gate.update();
 
         telemetry.addLine("Simple Auto (main robot): shoot preloads, then forward 1 ft.");
         telemetry.update();
@@ -62,20 +58,15 @@ public class SimpleAuto extends LinearOpMode {
 
         // 1. spin up
         shooter.setRawPower(SimpleTeleOp.SHOOTER_POWER);
-        runFor(SPINUP_SEC, "Spinning up shooter", shooter);
+        runFor(SPINUP_SEC, "Spinning up shooter", shooter, intake);
 
         // 2. feed
-        gate.open();
-        gate.update();
-        intake.set(Intake.State.INTAKE);
-        intake.update();
-        runFor(FEED_SEC, "Shooting (intake on, gate open)", shooter);
+        intake.set(Intake.State.FEED);
+        runFor(FEED_SEC, "Shooting (feeding)", shooter, intake);
 
         // 3. stop mechanisms
         intake.set(Intake.State.OFF);
         intake.update();
-        gate.close();
-        gate.update();
         shooter.setRawPower(0);
 
         // 4. drive forward on encoders
@@ -86,12 +77,13 @@ public class SimpleAuto extends LinearOpMode {
         telemetry.update();
     }
 
-    private void runFor(double seconds, String status, Shooter shooter) {
+    private void runFor(double seconds, String status, Shooter shooter, Intake intake) {
         ElapsedTime t = new ElapsedTime();
         while (opModeIsActive() && t.seconds() < seconds) {
             telemetry.addData("Step", status);
             telemetry.addData("Time left", "%.1f s", seconds - t.seconds());
             telemetry.addData("Shooter rpm", "%.0f", shooter.measureRpm());
+            intake.update(); // keeps stall protection running
             telemetry.update();
             idle();
         }

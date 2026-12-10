@@ -9,15 +9,15 @@ import com.pedropathing.math.Pose;
 public final class PoseStorage {
     private PoseStorage() {}
 
-    /** Last robot pose from the Pinpoint at the end of auto (Pedro coordinates, inches / radians). */
+    /**
+     * Last robot pose from the Pinpoint at the end of auto, in FIELD coordinates (Pedro: inches /
+     * radians, see FieldConfig). Null = unknown, TeleOp starts from the alliance start pose.
+     */
     public static Pose pose = null;
 
     /** Alliance that was last run, so TeleOp can default to it. */
     public static Alliance alliance = Alliance.RED;
 
-    /**
-     * True once the turret encoder has been zeroed with the turret facing forward. While true,
-     * TeleOp does NOT reset the turret encoder so the wiring wrap limits stay correct after auto.
-     */
-    public static boolean turretZeroed = false;
+    /** Last turret angle the servo was commanded to (robot frame, deg). NaN = unknown (assume home). */
+    public static double turretDeg = Double.NaN;
 }

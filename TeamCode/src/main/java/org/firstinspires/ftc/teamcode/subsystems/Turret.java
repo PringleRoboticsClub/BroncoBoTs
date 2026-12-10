@@ -1,79 +1,109 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.acmerobotics.dashboard.config.Config;
-import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.config.RobotConfig;
 import org.firstinspires.ftc.teamcode.util.MathUtil;
+import org.firstinspires.ftc.teamcode.util.PoseStorage;
 
 /**
- * goBILDA turret driven by a goBILDA 5203 117 RPM motor (50.9:1) with its encoder for feedback.
+ * Turret driven by a goBILDA dual-mode SPEED servo used in SERVO (positional) mode.
  *
- * ANGLE CONVENTION: degrees in the ROBOT frame, 0 = shooter facing robot-forward,
- * positive = counter-clockwise seen from above (same sign as AprilTag "bearing").
+ * ANGLE CONVENTION: degrees in the ROBOT frame, 0 = shooter facing robot-forward, positive =
+ * counter-clockwise seen from above. The shooter fires out the BACK of the robot (the intake is at
+ * the front), so the turret's HOME is 180 deg.
  *
- * WIRING SAFETY (the turret can never spin freely - wires run through it):
- *   - Travel is limited to [MIN_DEG, MAX_DEG]. The gap between them (around +/-180 by default) is the
- *     wiring dead zone the turret never crosses.
+ * WIRING SAFETY (the turret can never spin freely - wires run through it): only 240 deg of travel,
+ * centred on home, so the turret can reach [60, 300] deg. The 120 deg gap in FRONT of the robot is
+ * the dead zone it never crosses.
  *   - Any requested angle is resolved to an equivalent angle (+/- n*360) INSIDE the limits, choosing
- *     the one closest to where the turret is now. If the goal is behind the dead zone, the turret
- *     parks at the nearer limit; once the goal comes out the other side it unwinds the long way
- *     around (never through the wires). WRAP_HYSTERESIS_DEG stops it flip-flopping near the seam.
- *   - Power is ramped down inside SLOW_ZONE_DEG of each limit, and power that would push further
- *     past a limit is cut to zero (power back toward the safe range is still allowed).
- *   - The encoder is zeroed with the turret facing forward. It is NOT re-zeroed between Auto and
- *     TeleOp (see PoseStorage.turretZeroed), so limits stay valid all match.
+ *     the one closest to where the turret is now. If the target is in the dead zone, the turret parks
+ *     at the nearer limit; once the target comes out the other side it unwinds the long way round
+ *     (never through the wires). WRAP_HYSTERESIS_DEG stops it flip-flopping near the seam.
+ *   - The servo command is always clamped inside the limits, so a bad target can't wind the wires.
  *
- * Tune with "Tune: Turret" + FTC Dashboard ("Turret" config card).
+ * NO FEEDBACK: a positional servo reports nothing, so {@link #getAngleDeg()} is a MODEL: the
+ * commanded angle, rate-limited to SLEW_DEG_PER_SEC (set it to the turret's real speed with
+ * "Tune: Turret" STEP mode). Readiness ("on target") uses that model.
+ *
+ * HOMING: the constructor commands HOME (directly back), so the turret finds home every INIT.
+ * If a previous OpMode left it elsewhere (PoseStorage.turretDeg) it travels home during INIT.
+ *
+ * Tune with "Tune: Turret" + Panels ("Turret" configurables).
  */
 @Config
+@Configurable
 public class Turret {
     // ---------- Wiring-safe travel ----------
-    public static double MIN_DEG = -170;            // TODO(verify on robot with wires attached)
-    public static double MAX_DEG = 170;             // TODO(verify on robot with wires attached)
-    public static double SLOW_ZONE_DEG = 20;
-    public static double SLOW_ZONE_MIN_POWER = 0.12;
+    public static double HOME_DEG = 180;             // direction the turret faces when homed: directly BACK
+    public static double HALF_RANGE_DEG = 120;       // travel each side of home (240 total)
+    public static double LIMIT_MARGIN_DEG = 3;       // stay this far inside the limit
     public static double WRAP_HYSTERESIS_DEG = 15;
 
-    // ---------- Motor mode: goBILDA 5203 117 RPM (50.9:1) ----------
-    public static double MOTOR_TICKS_PER_REV = 1425.1;
-    public static double MOTOR_REVS_PER_TURRET_REV = 1.0; // TODO(measure) gearing between motor and turret ring
-    public static boolean MOTOR_REVERSED = false;         // TODO(verify) + power must turn turret CCW
-    public static double kP = 0.02;     // power per deg error          TODO(tune)
-    public static double kD = 0.0008;   // power per deg/s of turret velocity TODO(tune)
-    public static double kS = 0.04;     // static friction kick         TODO(tune)
-    public static double kV = 0.0015;   // power per deg/s feedforward (counter robot rotation) TODO(tune)
-    public static double MAX_POWER = 0.8;
-    public static double TOLERANCE_DEG = 1.5;
+    // ---------- Servo mapping ----------
+    public static double SERVO_RANGE_DEG = 300;        // servo shaft travel for position 0 -> 1 in servo mode TODO(verify)
+    public static double SERVO_DEG_PER_TURRET_DEG = 1.0; // servo degrees per turret degree (gear ratio) TODO(measure)
+    public static double SERVO_HOME_POS = 0.5;         // servo position when the turret faces HOME_DEG TODO(measure)
+    public static boolean SERVO_REVERSED = false;      // TODO(verify): + turret deg (CCW) must be + servo position
 
-    private final DcMotorEx motor;
+    // ---------- Motion ----------
+    public static double SLEW_DEG_PER_SEC = 300;     // model of the real turret speed TODO(measure)
+    public static double LEAD_SEC = 0.0;             // aim this many seconds ahead using the feedforward rate
+    public static double TOLERANCE_DEG = 2.0;
 
-    private double desiredDeg = 0;   // what the caller asked for (any wrap)
-    private double targetDeg = 0;    // wiring-safe resolved target inside limits
-    private double ffDegPerSec = 0;  // feedforward velocity (robot-frame)
-    private double angleDeg = 0;
-    private double velocityDegPerSec = 0;
-    private double lastPower = 0;
+    private final ServoImplEx servo;
+
+    private double desiredDeg = HOME_DEG;  // what the caller asked for (any wrap)
+    private double targetDeg = HOME_DEG;   // wiring-safe resolved target inside limits
+    private double ffDegPerSec = 0;
+    private double angleDeg;               // modelled actual angle
+    private double cmdServoPos;
+    private long lastNanos = 0;
     private boolean clamped = false;
     private boolean enabled = true;
+    private boolean rawMode = false;
 
-    /**
-     * @param resetEncoder true to define the CURRENT physical position as 0 deg (turret must be
-     *                     facing forward). Pass false to keep the zero from a previous OpMode.
-     */
-    public Turret(HardwareMap hw, boolean resetEncoder) {
-        motor = hw.get(DcMotorEx.class, RobotConfig.TURRET_MOTOR);
-        motor.setDirection(MOTOR_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
-        if (resetEncoder) motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        angleDeg = readMotorAngle();
-        targetDeg = MathUtil.clamp(angleDeg, MIN_DEG, MAX_DEG);
-        desiredDeg = targetDeg;
+    public Turret(HardwareMap hw) {
+        servo = hw.get(ServoImplEx.class, RobotConfig.TURRET_SERVO);
+        double start = Double.isNaN(PoseStorage.turretDeg) ? HOME_DEG : PoseStorage.turretDeg;
+        angleDeg = MathUtil.clamp(start, minDeg(), maxDeg());
+        targetDeg = HOME_DEG;
+        desiredDeg = HOME_DEG;
+        cmdServoPos = servoPosition(angleDeg);
+        servo.setPosition(cmdServoPos);
+    }
+
+    // ------------------------------------------------------------------ limits & mapping
+
+    public static double minDeg() { return HOME_DEG - HALF_RANGE_DEG + LIMIT_MARGIN_DEG; }
+    public static double maxDeg() { return HOME_DEG + HALF_RANGE_DEG - LIMIT_MARGIN_DEG; }
+
+    /** Servo position (0..1) that points the turret at {@code angleDeg} (robot frame). */
+    public static double servoPosition(double angleDeg) {
+        double sgn = SERVO_REVERSED ? -1 : 1;
+        double pos = SERVO_HOME_POS + sgn * (angleDeg - HOME_DEG) * SERVO_DEG_PER_TURRET_DEG / SERVO_RANGE_DEG;
+        return MathUtil.clamp(pos, 0.0, 1.0);
+    }
+
+    /** Inverse of {@link #servoPosition}. */
+    public static double angleForServoPosition(double pos) {
+        double sgn = SERVO_REVERSED ? -1 : 1;
+        return HOME_DEG + sgn * (pos - SERVO_HOME_POS) * SERVO_RANGE_DEG / SERVO_DEG_PER_TURRET_DEG;
+    }
+
+    /** Turret degrees the servo can travel each side of home before hitting 0 or 1. */
+    public static double servoReachDeg() {
+        return Math.min(SERVO_HOME_POS, 1 - SERVO_HOME_POS) * SERVO_RANGE_DEG / SERVO_DEG_PER_TURRET_DEG;
+    }
+
+    /** False when the servo's range can't cover the wiring-safe travel (fix the gearing or SERVO_HOME_POS). */
+    public static boolean servoCoversRange() {
+        return servoReachDeg() >= HALF_RANGE_DEG - LIMIT_MARGIN_DEG;
     }
 
     // ------------------------------------------------------------------ commands
@@ -85,71 +115,58 @@ public class Turret {
         clamped = Math.abs(MathUtil.wrapDeg(targetDeg - deg)) > 0.5;
     }
 
-    /** Velocity feedforward in deg/s (e.g. -robotYawRate to stay locked on a target while turning). */
+    /** Velocity feedforward in deg/s (the rate the aim angle is changing). */
     public void setFeedforwardDegPerSec(double degPerSec) {
         ffDegPerSec = degPerSec;
     }
 
-    /** Disables output (motor floats in tuner calibration mode / coasts). */
+    /** Disabled = servo PWM off (turret goes limp). Used by tuners for hand-positioning. */
     public void setEnabled(boolean enabled) {
         if (enabled == this.enabled) return;
         this.enabled = enabled;
-        motor.setZeroPowerBehavior(enabled ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
-        if (!enabled) motor.setPower(0);
+        if (enabled) servo.setPwmEnable(); else servo.setPwmDisable();
     }
 
-    /** Re-defines the current physical position as 0 deg. Turret MUST be facing forward. */
-    public void zeroHere() {
-        motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        angleDeg = 0;
-        targetDeg = 0;
-        desiredDeg = 0;
+    /**
+     * Calibration: send a raw servo position (0..1), bypassing the wiring limits. The modelled angle
+     * jumps to it. ONLY for use while measuring the servo mapping with the turret clear of the wires.
+     */
+    public void setRawServoPosition(double pos) {
+        rawMode = true;
+        cmdServoPos = MathUtil.clamp(pos, 0, 1);
+        angleDeg = angleForServoPosition(cmdServoPos);
+        servo.setPosition(cmdServoPos);
+    }
+
+    /** Leave raw mode; normal limited control resumes from the current modelled angle. */
+    public void exitRawMode() {
+        rawMode = false;
+        angleDeg = MathUtil.clamp(angleDeg, minDeg(), maxDeg());
     }
 
     public void update() {
-        angleDeg = readMotorAngle();
-        velocityDegPerSec = motor.getVelocity() / ticksPerDeg();
-        double power = enabled ? computeMotorPower() : 0;
-        power = applyLimitGuards(power, angleDeg);
-        lastPower = power;
-        motor.setPower(power);
+        long now = System.nanoTime();
+        double dt = lastNanos == 0 ? 0.02 : Math.min(0.1, (now - lastNanos) / 1e9);
+        lastNanos = now;
+        if (rawMode) return;
+
+        double cmdTarget = MathUtil.clamp(targetDeg + LEAD_SEC * ffDegPerSec, minDeg(), maxDeg());
+        double maxStep = Math.max(1e-6, SLEW_DEG_PER_SEC) * dt;
+        angleDeg += MathUtil.clamp(cmdTarget - angleDeg, -maxStep, maxStep);
+        angleDeg = MathUtil.clamp(angleDeg, minDeg(), maxDeg());
+        cmdServoPos = servoPosition(angleDeg);
+        if (enabled) servo.setPosition(cmdServoPos);
+        PoseStorage.turretDeg = angleDeg;
     }
 
-    // ------------------------------------------------------------------ control
-
-    private double computeMotorPower() {
-        double error = targetDeg - angleDeg;
-        double power = kP * error - kD * velocityDegPerSec + kV * ffDegPerSec;
-        if (Math.abs(error) > TOLERANCE_DEG) power += Math.signum(error) * kS;
-        return MathUtil.clamp(power, -MAX_POWER, MAX_POWER);
-    }
-
-    /** Never push past a limit; slow down near limits. Package-visible for unit testing. */
-    static double applyLimitGuards(double power, double angle) {
-        if (power > 0) {
-            if (angle >= MAX_DEG) return 0;
-            double room = MAX_DEG - angle;
-            if (room < SLOW_ZONE_DEG) {
-                double cap = Math.max(SLOW_ZONE_MIN_POWER, MAX_POWER * room / SLOW_ZONE_DEG);
-                power = Math.min(power, cap);
-            }
-        } else if (power < 0) {
-            if (angle <= MIN_DEG) return 0;
-            double room = angle - MIN_DEG;
-            if (room < SLOW_ZONE_DEG) {
-                double cap = Math.max(SLOW_ZONE_MIN_POWER, MAX_POWER * room / SLOW_ZONE_DEG);
-                power = Math.max(power, -cap);
-            }
-        }
-        return power;
-    }
+    // ------------------------------------------------------------------ target resolution
 
     private double resolveWithHysteresis(double desired) {
-        double t = resolveSafeTarget(desired, angleDeg, MIN_DEG, MAX_DEG);
-        // Avoid a near-full-rotation swing when the goal is hovering around the wiring seam.
+        double t = resolveSafeTarget(desired, angleDeg, minDeg(), maxDeg());
+        // Avoid a near-full-rotation swing when the target hovers around the dead zone seam.
         if (Math.abs(t - angleDeg) > 180) {
-            double nearLimit = angleDeg >= 0 ? MAX_DEG : MIN_DEG;
+            double mid = HOME_DEG;
+            double nearLimit = angleDeg >= mid ? maxDeg() : minDeg();
             if (Math.abs(MathUtil.wrapDeg(desired - nearLimit)) < WRAP_HYSTERESIS_DEG) return nearLimit;
         }
         return t;
@@ -157,14 +174,14 @@ public class Turret {
 
     /**
      * Picks the equivalent of {@code desired} (mod 360) inside [min, max] closest to {@code current}.
-     * If no equivalent is inside the limits (goal is in the wiring dead zone), returns the limit
+     * If no equivalent is inside the limits (target is in the wiring dead zone), returns the limit
      * angularly closest to the desired direction.
      */
     public static double resolveSafeTarget(double desired, double current, double min, double max) {
         double base = MathUtil.wrapDeg(desired);
         double best = Double.NaN;
         double bestDist = Double.POSITIVE_INFINITY;
-        for (int k = -2; k <= 2; k++) {
+        for (int k = -3; k <= 3; k++) {
             double c = base + 360.0 * k;
             if (c >= min && c <= max && Math.abs(c - current) < bestDist) {
                 best = c;
@@ -177,31 +194,22 @@ public class Turret {
         return toMin < toMax ? min : max;
     }
 
-    private double ticksPerDeg() {
-        return MOTOR_TICKS_PER_REV * MOTOR_REVS_PER_TURRET_REV / 360.0;
-    }
-
-    private double readMotorAngle() {
-        return motor.getCurrentPosition() / ticksPerDeg();
-    }
-
     // ------------------------------------------------------------------ getters
 
+    /** Modelled actual angle (robot frame, deg). */
     public double getAngleDeg() { return angleDeg; }
     public double getTargetDeg() { return targetDeg; }
     public double getDesiredDeg() { return desiredDeg; }
-    public double getVelocityDegPerSec() { return velocityDegPerSec; }
     /** True when the requested angle is in the wiring dead zone and we are parked at a limit. */
     public boolean isClamped() { return clamped; }
-    public boolean atTarget() { return Math.abs(targetDeg - angleDeg) <= TOLERANCE_DEG * 2; }
-    public int getRawTicks() { return motor.getCurrentPosition(); }
+    public boolean atTarget() { return Math.abs(targetDeg - angleDeg) <= TOLERANCE_DEG; }
+    public double getServoPosition() { return cmdServoPos; }
 
     public void addTelemetry(Telemetry t) {
         t.addData("turret/angleDeg", angleDeg);
         t.addData("turret/targetDeg", targetDeg);
         t.addData("turret/desiredDeg", desiredDeg);
-        t.addData("turret/velDegPerSec", velocityDegPerSec);
-        t.addData("turret/power", lastPower);
+        t.addData("turret/servoPos", cmdServoPos);
         t.addData("turret/atLimit", clamped);
     }
 }

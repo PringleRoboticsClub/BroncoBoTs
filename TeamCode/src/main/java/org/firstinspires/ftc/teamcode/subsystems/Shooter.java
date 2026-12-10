@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.acmerobotics.dashboard.config.Config;
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -15,18 +16,19 @@ import org.firstinspires.ftc.teamcode.util.MathUtil;
  * Turret flywheel: goBILDA 5203 6000 RPM (1:1, 28 CPR) -> 2 mm GT2 belt -> 96 mm wheel + added mass.
  *
  * Control law (all "power" values are normalized to 12 V, then voltage-compensated):
- *   power = kV * targetRPM + kS + kP * error + kI * integral(error)
+ *   power = kV * targetRPM + kS + kP * error + kI * integral(error) - kD * d(rpm)/dt
  *
  * Why custom instead of DcMotorEx.setVelocity(): we get voltage compensation, an integral that only
  * acts near the setpoint (no wind-up during spin-up), and every term is visible on FTC Dashboard.
  *
- * Tune with the "Tune: Flywheel" OpMode + FTC Dashboard (http://192.168.43.1:8080/dash):
+ * Tune with the "Tune: Flywheel" OpMode + Panels (http://192.168.43.1:8001, Graph + Configurables):
  *   1. Run "Tune: Flywheel FF Characterize" to get kV / kS.
  *   2. In "Tune: Flywheel", raise kP until recovery after a shot is fast without oscillation.
  *   3. Add a little kI only if a steady-state error remains.
- * All fields below are live-editable on the Dashboard "Shooter" config card.
+ * All fields below are live-editable on the Panels "Shooter" configurables card.
  */
 @Config
+@Configurable
 public class Shooter {
     // ---------- Hardware geometry ----------
     public static double MOTOR_TICKS_PER_REV = 28.0;     // 5203 6000 RPM bare motor encoder
@@ -38,6 +40,7 @@ public class Shooter {
     public static double kS = 0.03;          // TODO(tune)
     public static double kP = 0.0006;        // TODO(tune)
     public static double kI = 0.0;
+    public static double kD = 0.0;           // on measured RPM (no kick when the target changes); usually 0 for a flywheel
     public static double I_ZONE_RPM = 250;   // integral only accumulates inside this error band
     public static double I_MAX = 0.15;       // max integral contribution (power)
     public static double NOMINAL_VOLTAGE = 12.0;
@@ -62,6 +65,8 @@ public class Shooter {
     private double integral = 0;
     private double lastPower = 0;
     private double lastError = 0;
+    private double prevRpm = 0;
+    private boolean hasPrevError = false;
     private long lastNanos = 0;
     private double inToleranceSince = -1;
 
@@ -108,6 +113,7 @@ public class Shooter {
         if (targetRpm <= 0) {
             integral = 0;
             lastError = 0;
+            hasPrevError = false;
             lastPower = 0;
             motor.setPower(0);
             return;
@@ -122,7 +128,12 @@ public class Shooter {
             integral = 0;
         }
 
-        double power12v = kV * targetRpm + kS + kP * error + kI * integral;
+        double dTerm = 0;
+        if (hasPrevError && dt > 1e-4) dTerm = -kD * (filteredRpm - prevRpm) / dt;
+        prevRpm = filteredRpm;
+        hasPrevError = true;
+
+        double power12v = kV * targetRpm + kS + kP * error + kI * integral + dTerm;
         double power = power12v * NOMINAL_VOLTAGE / voltage.getVoltage();
         lastPower = MathUtil.clamp(power, 0.0, 1.0); // never drive the flywheel backwards
         motor.setPower(lastPower);
@@ -139,6 +150,16 @@ public class Shooter {
     public boolean isReady() {
         return targetRpm > 0 && inToleranceSince >= 0
                 && (System.nanoTime() / 1e9 - inToleranceSince) >= READY_HOLD_SEC;
+    }
+
+    /** True when the wheel is within {@code toleranceRpm} of the target right now (no hold time). */
+    public boolean isWithin(double toleranceRpm) {
+        return targetRpm > 0 && Math.abs(targetRpm - filteredRpm) <= toleranceRpm;
+    }
+
+    /** Motor current, for diagnostics only (a separate, slower hub read). */
+    public double readCurrentAmps() {
+        return motor.getCurrent(org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit.AMPS);
     }
 
     public double getTargetRpm() { return targetRpm; }

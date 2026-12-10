@@ -1,8 +1,7 @@
 package org.firstinspires.ftc.teamcode.autonomous;
 
-import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
-import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.bylazar.configurables.annotations.Configurable;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -10,10 +9,12 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.Robot;
+import org.firstinspires.ftc.teamcode.config.FieldConfig;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.PoseStorage;
+import org.firstinspires.ftc.teamcode.util.Tel;
 
 import static com.pedropathing.api.Paths.line;
 
@@ -23,14 +24,16 @@ import static com.pedropathing.api.Paths.line;
  * Plan: drive to SHOOT -> fire preloads -> drive the pickup line with intake on -> back to SHOOT ->
  * fire -> PARK.
  *
- * Poses are RELATIVE TO THE STARTING POSE (start = 0,0, heading 0 = robot-forward at start),
- * written for RED. BLUE mirrors them (y -> -y, heading -> -heading). Measure them on the field and
- * edit the RED_* values (live-editable on FTC Dashboard "BioBuzzAuto" card).
+ * The Pinpoint starts at the alliance start pose (FieldConfig) so its pose is in FIELD coordinates and
+ * the turret can aim at the hive. The waypoints below are RELATIVE TO THE START POSE (x forward, y left
+ * of the robot as it starts, heading 0 = start heading), written for RED. BLUE mirrors them
+ * (y -> -y, heading -> -heading) around BLUE's own start pose. Measure them on the field and edit the
+ * values (live-editable in Panels).
  *
- * Setup: place the robot with the turret physically facing robot-forward (the turret encoder is
- * zeroed at INIT).
+ * Setup: place the robot on its start spot. The turret homes to directly BACK at INIT.
  */
 @Config
+@Configurable
 public abstract class BioBuzzAuto extends LinearOpMode {
     // TODO(measure) all poses - inches / degrees, RED side, relative to the start pose.
     public static double SHOOT_X = 24, SHOOT_Y = 0, SHOOT_H = 0;
@@ -50,29 +53,33 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     private Follower follower;
     private Robot robot;
     private Telemetry tel;
+    private Pose startPose;
     private final ElapsedTime stepTimer = new ElapsedTime();
     private Step step = Step.TO_SHOOT_1;
 
     @Override
     public void runOpMode() {
-        tel = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
+        tel = Tel.create(telemetry);
         PoseStorage.alliance = alliance();
         PoseStorage.pose = null;
 
+        startPose = FieldConfig.startPose(alliance());
         follower = Constants.create(hardwareMap);
-        follower.setPose(new Pose(0, 0, 0));
-        robot = new Robot(hardwareMap, alliance(), true, true); // zero turret: must face forward
+        follower.setPose(startPose);
+        robot = new Robot(hardwareMap, alliance());
         robot.autoAim = true;
         robot.arm.stow();
 
         while (opModeInInit()) {
             robot.clearBulkCache();
             follower.update();
-            // Track the goal during INIT but do NOT move motors (game rules): no robot.update() here.
-            robot.aimer.update(follower.pose(), robot.turret.getAngleDeg(), robot.vision.update());
+            // Only the turret/hood move during INIT (homing); nothing that spins.
+            robot.initLoop(follower.pose());
             tel.addData("Alliance", alliance());
-            tel.addData("Goal visible", robot.aimer.hasTarget());
-            tel.addLine("Turret was zeroed at INIT - it must be facing forward");
+            tel.addData("Start pose", "x %.1f  y %.1f  h %.1f", startPose.x(), startPose.y(), Math.toDegrees(startPose.heading()));
+            tel.addData("Aiming at", robot.aimer.getHive().name());
+            if (!FieldConfig.HIVES_MEASURED) tel.addLine("!! Hive positions are placeholders (FieldConfig) !!");
+            tel.addLine("Turret homes to directly BACK at INIT");
             tel.update();
         }
         if (isStopRequested()) {
@@ -117,10 +124,10 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
             case SHOOT_1:
             case SHOOT_2:
-                boolean locked = robot.aimer.hasTarget();
                 robot.shootRequested = true;
-                // If vision never locks, still fire after a timeout rather than wasting the auto.
-                robot.forceFeed = !locked && stepTimer.seconds() > AIM_TIMEOUT_SEC && robot.shooter.isReady();
+                // If the turret never reports on-target, still fire once the flywheel is ready after a timeout
+                // rather than wasting the auto.
+                robot.forceFeed = !robot.isReadyToShoot() && stepTimer.seconds() > AIM_TIMEOUT_SEC && robot.shooter.isReady();
                 if (stepTimer.seconds() > SHOOT_TIME_SEC) {
                     robot.shootRequested = false;
                     robot.forceFeed = false;
@@ -171,9 +178,14 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         stepTimer.reset();
     }
 
-    /** RED-side relative pose, mirrored for BLUE. Heading in degrees. */
+    /** RED-side pose relative to the start pose (mirrored for BLUE), converted to FIELD coordinates. */
     private Pose pose(double x, double y, double headingDeg) {
         double sign = alliance() == Alliance.BLUE ? -1 : 1;
-        return new Pose(x, sign * y, Math.toRadians(sign * headingDeg));
+        double ry = sign * y;
+        double sh = startPose.heading();
+        return new Pose(
+                startPose.x() + x * Math.cos(sh) - ry * Math.sin(sh),
+                startPose.y() + x * Math.sin(sh) + ry * Math.cos(sh),
+                sh + Math.toRadians(sign * headingDeg));
     }
 }

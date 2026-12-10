@@ -11,7 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Finds servo set-points (Arm.STOWED / DEPLOYED, Gate.CLOSED and the gate's open angle).
+ * Finds raw servo set-points (Arm.STOWED / DEPLOYED, hood positions, turret positions).
+ * For the turret use "Tune: Turret" CALIBRATE and for the hood "Tune: Hood", which know the mapping and limits.
  * Servos do NOT move until you press a dpad up/down or TRIANGLE/CROSS, so nothing jumps at start.
  *
  * gamepad1: dpad left/right = select servo
@@ -39,8 +40,10 @@ public class ServoTuner extends OpMode {
         }
         if (left != null) add(RobotConfig.ARM_LEFT, left);
         if (right != null) add(RobotConfig.ARM_RIGHT, right);
-        Servo gate = tryGet(RobotConfig.GATE);
-        if (gate != null) add(RobotConfig.GATE, gate);
+        Servo hood = tryGet(RobotConfig.HOOD_SERVO);
+        if (hood != null) add(RobotConfig.HOOD_SERVO, hood);
+        Servo turret = tryGet(RobotConfig.TURRET_SERVO);
+        if (turret != null) add(RobotConfig.TURRET_SERVO + " (NO LIMITS!)", turret);
 
         positions = new double[names.size()];
         active = new boolean[names.size()];

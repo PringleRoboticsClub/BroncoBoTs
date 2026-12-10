@@ -1,51 +1,77 @@
 package org.firstinspires.ftc.teamcode.tuning;
 
-import com.acmerobotics.dashboard.FtcDashboard;
-import com.acmerobotics.dashboard.canvas.Canvas;
-import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
+import com.acmerobotics.dashboard.config.Config;
+import com.bylazar.configurables.annotations.Configurable;
 import com.pedropathing.math.Pose;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.aim.TurretAimer;
+import org.firstinspires.ftc.teamcode.config.FieldConfig;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
+import org.firstinspires.ftc.teamcode.subsystems.Hood;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.PoseStorage;
-import org.firstinspires.ftc.teamcode.vision.GoalVision;
-import org.firstinspires.ftc.teamcode.vision.TurretAimer;
+import org.firstinspires.ftc.teamcode.util.Tel;
 
 import java.util.List;
 
 /**
- * Vision + auto-aim check. Turret must face forward at INIT (it is zeroed).
+ * Pinpoint auto-aim check (no shooting). Put the robot on its alliance start spot, press INIT (the
+ * turret homes to directly back), START, then drive it around (or push it by hand) and check:
+ *   - the right hive is selected for our alliance and the half of the field we are in
+ *   - the turret keeps pointing at that hive while driving and spinning (look along the shooter)
+ *   - the turret parks at its limit (never crossing the front dead zone) when the hive is in front
+ *   - the hood follows the distance
+ * Tune TurretAimer.TURRET_X_IN / Y_IN / AIM_OFFSET_DEG, FieldConfig hive positions and Turret.LEAD_SEC
+ * in Panels until it points exactly at the hive from several spots.
  *
- * Shows the goal cluster detection, the fused field-frame goal estimate, and (on the FTC Dashboard
- * Field view) the robot, turret direction and goal estimate. Push the robot around / spin it by
- * hand to verify the turret stays locked on the goal.
- *
- * gamepad1 (PS5): SQUARE = BLUE, CIRCLE = RED, CROSS = turret auto-aim on/off (starts OFF so you can check vision first)
+ * gamepad1 (PS5): left stick drive (robot-centric), right stick X rotate
+ *   SQUARE = BLUE, CIRCLE = RED, CROSS = turret auto-aim on/off (starts ON)
+ *   SHARE = reset the Pinpoint pose to the alliance start pose
  */
-@TeleOp(name = "Tune: Vision + Auto-Aim", group = "Tuning")
+@Config
+@Configurable
+@TeleOp(name = "Tune: Aim (Pinpoint)", group = "Tuning")
 public class AimTuner extends OpMode {
+    public static double DRIVE_SCALE = 0.5;
+
     private List<LynxModule> hubs;
-    private GoalVision vision;
     private PinpointLocalizer localizer;
     private Turret turret;
+    private Hood hood;
+    private Drivetrain drive;
+    private Telemetry tel;
     private final TurretAimer aimer = new TurretAimer();
-    private boolean aimOn = false;
+    private Alliance alliance = PoseStorage.alliance;
+    private boolean aimOn = true;
 
     @Override
     public void init() {
+        tel = Tel.create(telemetry);
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule h : hubs) h.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
-        vision = new GoalVision(hardwareMap, PoseStorage.alliance);
         localizer = Constants.createLocalizer(hardwareMap);
-        localizer.setPose(new Pose(0, 0, 0));
-        turret = new Turret(hardwareMap, true);
-        PoseStorage.turretZeroed = true;
-        turret.setEnabled(false);
+        localizer.setPose(FieldConfig.startPose(alliance));
+        turret = new Turret(hardwareMap);
+        hood = new Hood(hardwareMap);
+        drive = new Drivetrain(hardwareMap);
+    }
+
+    @Override
+    public void init_loop() {
+        for (LynxModule h : hubs) h.clearBulkCache();
+        localizer.update();
+        turret.setTargetDeg(Turret.HOME_DEG);
+        turret.update();
+        hood.update();
+        tel.addLine("Turret homing to directly back. Robot on its start spot.");
+        tel.update();
     }
 
     @Override
@@ -54,51 +80,42 @@ public class AimTuner extends OpMode {
         localizer.update();
         Pose pose = localizer.pose();
 
-        if (gamepad1.squareWasPressed()) { vision.setAlliance(Alliance.BLUE); aimer.forget(); }
-        if (gamepad1.circleWasPressed()) { vision.setAlliance(Alliance.RED); aimer.forget(); }
-        if (gamepad1.crossWasPressed()) {
-            aimOn = !aimOn;
-            turret.setEnabled(aimOn);
-        }
+        if (gamepad1.squareWasPressed()) { alliance = Alliance.BLUE; aimer.forget(); }
+        if (gamepad1.circleWasPressed()) { alliance = Alliance.RED; aimer.forget(); }
+        if (gamepad1.crossWasPressed()) aimOn = !aimOn;
+        if (gamepad1.shareWasPressed()) localizer.setPose(FieldConfig.startPose(alliance));
 
-        GoalVision.Observation obs = vision.update();
-        aimer.update(pose, turret.getAngleDeg(), obs);
-        if (aimOn && aimer.hasTarget()) {
+        drive.driveRobotCentric(gamepad1.left_stick_x * DRIVE_SCALE, -gamepad1.left_stick_y * DRIVE_SCALE,
+                gamepad1.right_stick_x * DRIVE_SCALE);
+
+        aimer.update(pose, alliance);
+        if (aimOn) {
             turret.setTargetDeg(aimer.getDesiredTurretDeg());
             turret.setFeedforwardDegPerSec(aimer.getFeedforwardDegPerSec());
         } else {
+            turret.setTargetDeg(Turret.HOME_DEG);
             turret.setFeedforwardDegPerSec(0);
         }
         turret.update();
+        hood.setFromDistance(aimer.getDistanceIn(), 0);
+        hood.update();
 
-        telemetry.addData("auto-aim", aimOn ? "ON" : "OFF (A to enable)");
-        telemetry.addData("pose", "x %.1f y %.1f h %.1f", pose.x(), pose.y(), Math.toDegrees(pose.heading()));
-        vision.addTelemetry(telemetry);
-        aimer.addTelemetry(telemetry);
-        turret.addTelemetry(telemetry);
-        telemetry.update();
-
-        // Field drawing on FTC Dashboard (inches; relative to where this OpMode started).
-        TelemetryPacket packet = new TelemetryPacket();
-        packet.put("aim/desiredDeg", aimer.getDesiredTurretDeg());
-        packet.put("turret/angleDeg", turret.getAngleDeg());
-        packet.put("vision/bearingDeg", obs != null ? obs.bearingDeg : Double.NaN);
-        Canvas c = packet.fieldOverlay();
-        double h = pose.heading();
-        c.setStroke("#3F51B5").strokeCircle(pose.x(), pose.y(), 9)
-                .strokeLine(pose.x(), pose.y(), pose.x() + 9 * Math.cos(h), pose.y() + 9 * Math.sin(h));
-        double th = h + Math.toRadians(turret.getAngleDeg());
-        c.setStroke("#FF9800").strokeLine(pose.x(), pose.y(), pose.x() + 30 * Math.cos(th), pose.y() + 30 * Math.sin(th));
-        if (aimer.hasTarget()) {
-            c.setFill(vision.getAlliance() == Alliance.RED ? "#F44336" : "#2196F3")
-                    .fillCircle(aimer.getGoalX(), aimer.getGoalY(), 3);
-        }
-        FtcDashboard.getInstance().sendTelemetryPacket(packet);
+        tel.addData("alliance", alliance);
+        tel.addData("auto-aim", aimOn ? "ON" : "OFF (turret holds home)");
+        if (!FieldConfig.HIVES_MEASURED) tel.addLine("!! Hive positions are placeholders (FieldConfig) !!");
+        tel.addData("pose", "x %.1f y %.1f h %.1f", pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+        tel.addData("pose/x", pose.x());
+        tel.addData("pose/y", pose.y());
+        tel.addData("pose/headingDeg", Math.toDegrees(pose.heading()));
+        if (turret.isClamped()) tel.addLine(">> hive is in the dead zone: turret parked at its limit <<");
+        aimer.addTelemetry(tel);
+        turret.addTelemetry(tel);
+        hood.addTelemetry(tel);
+        tel.update();
     }
 
     @Override
     public void stop() {
-        turret.setEnabled(false);
-        vision.close();
+        drive.stop();
     }
 }
