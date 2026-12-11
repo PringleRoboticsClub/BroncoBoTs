@@ -17,8 +17,8 @@ import org.firstinspires.ftc.teamcode.config.RobotConfig;
  * (same motor names and mixing math).
  * Only used in TeleOp - Pedro Pathing drives the motors in Autonomous.
  *
- * IMU: the Control Hub lies FLAT with its logo/label facing UP and its USB ports pointing to the
- * BACK of the robot. If the hub is ever remounted, change HUB_LOGO / HUB_USB to match, or
+ * IMU: the Control Hub is mounted on its side with its logo/label facing the robot's RIGHT and its
+ * USB ports pointing to the BACK of the robot. If the hub is ever remounted, change HUB_LOGO / HUB_USB to match, or
  * field-centric drive will be rotated (e.g. pushing forward drives sideways).
  */
 @Config
@@ -33,7 +33,7 @@ public class Drivetrain {
     public static DcMotorSimple.Direction BACK_RIGHT_DIR  = DcMotorSimple.Direction.REVERSE;
 
     public static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO =
-            RevHubOrientationOnRobot.LogoFacingDirection.UP;
+            RevHubOrientationOnRobot.LogoFacingDirection.RIGHT;
     public static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB =
             RevHubOrientationOnRobot.UsbFacingDirection.BACKWARD;
 

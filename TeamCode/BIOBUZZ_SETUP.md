@@ -26,7 +26,7 @@ Names must match exactly. They're defined in `config/RobotConfig.java`.
 | `hoodServo` | Servo | goBILDA dual-mode speed servo, hood. **New.** |
 | `armLeft` `armRight` | Servo | front arm pair |
 | `pinpoint` | goBILDA Pinpoint Odometry Computer (I2C) | odometry |
-| `imu` | REV internal IMU | field-centric drive. Control Hub mounted flat, label **up**, USB ports toward the **back**. If you remount it, update `Drivetrain.HUB_LOGO` / `HUB_USB` |
+| `imu` | REV internal IMU | field-centric drive. Control Hub mounted on its side, label facing the robot's **right**, USB ports toward the **back**. If you remount it, update `Drivetrain.HUB_LOGO` / `HUB_USB` |
 
 Removed from the old config: `turretMotor`, `gateServo`, `Webcam 1`. Set both dual-mode servos to **servo mode** with the goBILDA servo programmer before use.
 
