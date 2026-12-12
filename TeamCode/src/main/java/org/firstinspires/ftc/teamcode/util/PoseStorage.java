@@ -15,6 +15,13 @@ public final class PoseStorage {
      */
     public static Pose pose = null;
 
+    /**
+     * True only when {@link #pose} was written by Autonomous and no TeleOp has used it yet. TeleOp only
+     * trusts {@link #pose} when this is set; otherwise it starts from the alliance start pose (a pose
+     * left over from an earlier TeleOp or tuner would put the robot in the wrong place).
+     */
+    public static boolean poseFromAuto = false;
+
     /** Alliance that was last run, so TeleOp can default to it. */
     public static Alliance alliance = Alliance.RED;
 

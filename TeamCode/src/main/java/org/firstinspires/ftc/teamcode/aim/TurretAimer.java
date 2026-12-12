@@ -13,8 +13,9 @@ import org.firstinspires.ftc.teamcode.util.MathUtil;
  * Keeps the turret pointed at our alliance's hive using ONLY the Pinpoint pose (no camera).
  *
  * Every loop:
- *   1. pick the hive: our alliance + the half of the field the robot is currently in
- *      (FieldConfig.select, with hysteresis at the split line)
+ *   1. target = the UP cell of our alliance's hive (FieldConfig). Which cell is up starts from the
+ *      match-start state and is flipped by {@link #toggleUpCell()} each time the hive TIPS (the
+ *      operator presses a button: there is no camera to see it)
  *   2. compute the field vector from the turret pivot to the hive, then express its direction in the
  *      ROBOT frame: that is the angle the turret must be at (0 = robot forward, CCW positive; the
  *      shooter faces BACK at 180)
@@ -35,7 +36,9 @@ public class TurretAimer {
     /** Feedforward is clamped to this (deg/s) so a pose glitch can't whip the turret. */
     public static double MAX_FF_DEG_PER_SEC = 400;
 
-    private FieldConfig.Hive hive = null;
+    private FieldConfig.Cell target = null;
+    private Alliance alliance = null;
+    private boolean farCellUp = false;
     private double desiredTurretDeg = 0;
     private double prevDesired = Double.NaN;
     private long prevNanos = 0;
@@ -45,12 +48,16 @@ public class TurretAimer {
 
     public void update(Pose robotPose, Alliance alliance) {
         long now = System.nanoTime();
-        hive = FieldConfig.select(alliance, robotPose.x(), robotPose.y(), hive);
+        if (alliance != this.alliance) {
+            this.alliance = alliance;
+            farCellUp = FieldConfig.farCellUpAtStart(alliance);
+        }
+        target = FieldConfig.cell(alliance, farCellUp);
 
         double h = robotPose.heading();
         double pivotX = robotPose.x() + TURRET_X_IN * Math.cos(h) - TURRET_Y_IN * Math.sin(h);
         double pivotY = robotPose.y() + TURRET_X_IN * Math.sin(h) + TURRET_Y_IN * Math.cos(h);
-        double dx = hive.x - pivotX, dy = hive.y - pivotY;
+        double dx = target.x - pivotX, dy = target.y - pivotY;
         distanceIn = Math.hypot(dx, dy);
         desiredTurretDeg = MathUtil.wrapDeg(Math.toDegrees(Math.atan2(dy, dx) - h) + AIM_OFFSET_DEG);
         valid = true;
@@ -76,18 +83,42 @@ public class TurretAimer {
     /** Horizontal distance from the turret axis to the hive (inches), NaN until the first update. */
     public double getDistanceIn() { return distanceIn; }
 
-    public FieldConfig.Hive getHive() { return hive; }
+    /** The cell being aimed at (null before the first update). */
+    public FieldConfig.Cell getTarget() { return target; }
 
-    /** Forget the selected hive (call when the alliance changes). */
+    public String getTargetName() { return target == null ? "-" : target.name(); }
+
+    /** Turret pivot position in field coordinates from the last update (for drawing). */
+    public static double[] turretPivot(Pose robotPose) {
+        double h = robotPose.heading();
+        return new double[]{
+                robotPose.x() + TURRET_X_IN * Math.cos(h) - TURRET_Y_IN * Math.sin(h),
+                robotPose.y() + TURRET_X_IN * Math.sin(h) + TURRET_Y_IN * Math.cos(h)};
+    }
+
+    /** The hive TIPPED: aim at the other cell (the one that is now up). */
+    public void toggleUpCell() {
+        farCellUp = !farCellUp;
+    }
+
+    /** Set which cell of our hive is up (true = far cell). */
+    public void setFarCellUp(boolean far) {
+        farCellUp = far;
+    }
+
+    public boolean isFarCellUp() { return farCellUp; }
+
+    /** Forget the target (call when the alliance changes); the up cell resets to the match-start state. */
     public void forget() {
-        hive = null;
+        target = null;
+        alliance = null;
         valid = false;
         prevDesired = Double.NaN;
         ffDegPerSec = 0;
     }
 
     public void addTelemetry(Telemetry t) {
-        t.addData("aim/hive", hive == null ? "none" : hive.name());
+        t.addData("aim/target", getTargetName());
         t.addData("aim/desiredDeg", desiredTurretDeg);
         t.addData("aim/ffDegPerSec", ffDegPerSec);
         t.addData("aim/distanceIn", distanceIn);

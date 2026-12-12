@@ -7,16 +7,26 @@ import com.pedropathing.math.Pose;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 
 /**
- * Field geometry the turret aims with. EVERYTHING here is in FIELD coordinates: inches, Pedro
- * convention (origin = a field corner, x/y 0..144, heading 0 = +x, counter-clockwise positive).
- * The Pinpoint is initialised to these coordinates, so its pose IS the field pose.
+ * BIOBUZZ field geometry the turret aims with, in FIELD coordinates (inches, radians).
  *
- * There are two hives per alliance, one in each half of the field. The turret aims at the hive of
- * OUR alliance that is in the half the robot is currently in ({@link #select}).
+ * FIELD FRAME (same as Pedro Pathing and the Panels field view with the "Pedro Pathing" preset):
+ *   origin (0, 0) = the corner where the RED alliance wall meets the AUDIENCE wall
+ *   +x            = from the red wall toward the blue wall (tile columns A -> F)
+ *   +y            = from the audience wall toward the far wall (tile rows 1 -> 6)
+ *   heading 0     = facing +x (toward the blue wall), counter-clockwise positive (90 = facing the far wall)
+ *   field = 144 x 144 in, centre (72, 72), tiles are 24 in.
+ * The Pinpoint is initialised in this frame, so its pose IS the field pose.
  *
- * TODO(measure): every number below is a placeholder. Measure the real hive centres (the point the
- * ball should go through) and the start poses on the field, then set HIVES_MEASURED = true to
- * silence the TeleOp warning. Use "Tune: Aim" to check the turret points where you expect.
+ * HIVE (Competition Manual 9.6, Figures 9-5, 9-8, 9-9): ONE structure at the centre of the field. The
+ * red hive sits on the red side (tile column C) and the blue hive on the blue side (column D). Each
+ * hive is a seesaw on a pivot 43.95 in above the tiles with 2 CELLS: one toward the AUDIENCE and one
+ * toward the FAR wall. Exactly one cell faces UP at a time and only the up cell can be scored (launching
+ * into it is the only way to TIP the hive). Each TIP swaps which cell is up. At the start of a match the
+ * red hive has its AUDIENCE cell up and the blue hive its FAR cell up (Field Setup Guide 11.1).
+ * So the turret aims at OUR alliance's UP cell; the operator tells the robot when the hive tips.
+ *
+ * Numbers marked "from figures" were measured off the official drawings: confirm them on a real field
+ * (Tune: Aim) and then set HIVES_MEASURED = true.
  */
 @Config
 @Configurable
@@ -25,62 +35,58 @@ public final class FieldConfig {
 
     public static boolean HIVES_MEASURED = false;
 
-    /** The two halves are split along one axis: false = split on Y (y < SPLIT is "low"), true = on X. */
-    public static boolean SPLIT_ON_X = false;
-    public static double SPLIT_AT_IN = 72.0;
-    /** The robot must cross the split by this much before the target switches (stops flip-flopping). */
-    public static double SPLIT_HYSTERESIS_IN = 6.0;
+    // ---------- Hive ----------
+    /** x of each hive's pivot (centre of its two cells). From figures: ~12.75 in either side of centre. */
+    public static double RED_HIVE_X = 59.0;
+    public static double BLUE_HIVE_X = 85.0;
+    /** y of both pivots: the hive structure is centred on the field. */
+    public static double HIVE_Y = 72.0;
+    /**
+     * Horizontal distance from the pivot to the centre of the UP cell's opening (along y). The cells
+     * are 18.84 in apart and 12.04 in deep (Figure 9-9); the up cell is tilted toward the pivot, so its
+     * opening is ~11 in from the pivot in the official top view. TODO(measure)
+     */
+    public static double CELL_OFFSET_IN = 11.0;
+    /** Which cell is up when a match starts. */
+    public static boolean RED_FAR_CELL_UP_AT_START = false;  // red: AUDIENCE cell up
+    public static boolean BLUE_FAR_CELL_UP_AT_START = true;  // blue: FAR cell up
 
-    // Hive centres. "LOW" = the half with coordinate < SPLIT_AT_IN, "HIGH" = the other half.
-    public static double RED_LOW_X = 140, RED_LOW_Y = 4;     // TODO(measure)
-    public static double RED_HIGH_X = 140, RED_HIGH_Y = 140; // TODO(measure)
-    public static double BLUE_LOW_X = 4, BLUE_LOW_Y = 4;     // TODO(measure)
-    public static double BLUE_HIGH_X = 4, BLUE_HIGH_Y = 140; // TODO(measure)
+    // ---------- Start poses (heading in degrees) ----------
+    // Legal start (G304): on your side (red: columns A-C = x < 72, blue: D-F = x > 72), touching a wall,
+    // not in the LOADING ZONE, not touching a FLOWER.
+    // Our spot: BACK bumper against the AUDIENCE wall, robot centred left-right on the 2nd tile from our
+    // alliance wall (red tile B1 / blue tile E1), square to the tiles, intake facing the far wall
+    // (heading 90). START_Y = distance from the audience wall to the robot centre = half the robot length.
+    public static double RED_START_X = 36, RED_START_Y = 9, RED_START_H_DEG = 90;   // TODO(measure) START_Y
+    public static double BLUE_START_X = 108, BLUE_START_Y = 9, BLUE_START_H_DEG = 90; // TODO(measure) START_Y
 
-    // Where each alliance's robot is placed at the start of Auto (heading in degrees, 0 = +x).
-    public static double RED_START_X = 120, RED_START_Y = 24, RED_START_H_DEG = 180;  // TODO(measure)
-    public static double BLUE_START_X = 24, BLUE_START_Y = 24, BLUE_START_H_DEG = 0;  // TODO(measure)
-
-    /** One aim point. */
-    public static final class Hive {
+    /** One aim point: a hive cell opening (x, y). */
+    public static final class Cell {
         public final Alliance alliance;
-        public final boolean high;
+        public final boolean far;
         public final double x, y;
 
-        Hive(Alliance alliance, boolean high, double x, double y) {
+        Cell(Alliance alliance, boolean far, double x, double y) {
             this.alliance = alliance;
-            this.high = high;
+            this.far = far;
             this.x = x;
             this.y = y;
         }
 
-        public String name() { return alliance + (high ? " HIGH" : " LOW") + " hive"; }
+        public String name() { return alliance + " hive " + (far ? "FAR" : "AUDIENCE") + " cell"; }
     }
 
-    public static Hive hive(Alliance a, boolean high) {
-        if (a == Alliance.RED) {
-            return high ? new Hive(a, true, RED_HIGH_X, RED_HIGH_Y) : new Hive(a, false, RED_LOW_X, RED_LOW_Y);
-        }
-        return high ? new Hive(a, true, BLUE_HIGH_X, BLUE_HIGH_Y) : new Hive(a, false, BLUE_LOW_X, BLUE_LOW_Y);
+    public static double hiveX(Alliance a) {
+        return a == Alliance.RED ? RED_HIVE_X : BLUE_HIVE_X;
     }
 
-    /**
-     * Picks the hive to aim at: our alliance's hive in the half the robot is in.
-     *
-     * @param previous the hive returned last time (null on the first call); it is kept until the robot
-     *                 is SPLIT_HYSTERESIS_IN past the split into the other half
-     */
-    public static Hive select(Alliance alliance, double robotX, double robotY, Hive previous) {
-        double c = SPLIT_ON_X ? robotX : robotY;
-        boolean high;
-        if (previous == null || previous.alliance != alliance) {
-            high = c > SPLIT_AT_IN;
-        } else if (previous.high) {
-            high = c > SPLIT_AT_IN - SPLIT_HYSTERESIS_IN;
-        } else {
-            high = c > SPLIT_AT_IN + SPLIT_HYSTERESIS_IN;
-        }
-        return hive(alliance, high);
+    public static boolean farCellUpAtStart(Alliance a) {
+        return a == Alliance.RED ? RED_FAR_CELL_UP_AT_START : BLUE_FAR_CELL_UP_AT_START;
+    }
+
+    /** The cell of {@code a}'s hive at the far end ({@code far} = true) or the audience end. */
+    public static Cell cell(Alliance a, boolean far) {
+        return new Cell(a, far, hiveX(a), HIVE_Y + (far ? CELL_OFFSET_IN : -CELL_OFFSET_IN));
     }
 
     public static Pose startPose(Alliance a) {

@@ -8,6 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.subsystems.Hood;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.util.Tel;
 
 import java.util.List;
@@ -17,9 +18,9 @@ import java.util.List;
  *   MANUAL  dpad up/down = +/-0.01, dpad left/right = +/-0.05. Find the lowest and highest useful
  *           positions and set Hood.MIN_POS / MAX_POS so the hood never hits its stops. Note the
  *           position that gives a good shot at each distance (better: use "Tune: Shot Table").
- *   TABLE   dpad up/down = test distance +/-6 in (left/right +/-24). The hood follows the
- *           Hood.DISTANCE_IN -> Hood.POSITION table so you can check the table is smooth and monotonic.
- * Edit Hood.DISTANCE_IN / POSITION live in Panels, then copy them into Hood.java.
+ *   TABLE   dpad up/down = test distance +/-6 in (left/right +/-24). The hood follows the distance
+ *           (MIN_POS at the closest shot -> MAX_POS at the farthest, from the Shooter fit) and the
+ *           matching flywheel RPM is shown, so you can check both curves.
  */
 @Config
 @Configurable
@@ -68,7 +69,12 @@ public class HoodTuner extends OpMode {
         hood.update();
 
         tel.addData("mode", tableMode ? "TABLE (follows distance)" : "MANUAL");
-        if (tableMode) tel.addData("test distance (in)", TEST_DISTANCE_IN);
+        if (tableMode) {
+            tel.addData("test distance (in)", TEST_DISTANCE_IN);
+            tel.addData("fit RPM at this distance", Shooter.rpmForDistance(TEST_DISTANCE_IN));
+            tel.addData("closest / farthest shot (in)", String.format("%.0f / %.0f",
+                    Shooter.distanceForRpm(Shooter.MIN_SHOT_RPM), Shooter.distanceForRpm(Shooter.MAX_SHOT_RPM)));
+        }
         hood.addTelemetry(tel);
         tel.addData("limits", String.format("[%.2f, %.2f]", Hood.MIN_POS, Hood.MAX_POS));
         tel.update();

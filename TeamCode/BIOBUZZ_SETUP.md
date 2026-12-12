@@ -9,7 +9,7 @@ Requires **Android Studio Narwhal 3 Feature Drop or later**, because SDK 12 uses
 - **Shooter**: a 6000 RPM motor spins a flywheel on a **turret**. It's an underarm shooter that fires out the **back** of the robot (the intake is at the front).
 - **Turret**: rotated by a goBILDA dual-mode **speed servo** used in **servo (positional) mode**. The servo drives a small gear on the big turret gear, so the turret has only **120°** of travel (±60°), centred on **home = directly back**. There's no position feedback, so the code models the angle (see section 5).
 - **Hood**: a second dual-mode speed servo on the turret tilts the hood to change the ball's trajectory with distance to the hive.
-- **No camera, no gate.** The turret aims from the **Pinpoint** pose only. It targets the hive of our alliance that is in the half of the field the robot is currently in.
+- **No camera, no gate.** The turret aims from the **Pinpoint** pose only, at the **up-facing cell of our alliance's hive** (see section 5). The operator presses OPTIONS each time our hive tips.
 - **Intake**: two motors. The **front** motor drives two sets of shafts that pull balls fast into the funnel. The **transfer** motor drives three sets of wheels that move the ball through the funnel and lift it into the turret. With no gate, the transfer motor runs **slowly** while intaking so balls don't reach the turret. Both run to shoot.
 
 ## 1. Driver Station robot configuration
@@ -37,6 +37,7 @@ Connect to the robot Wi-Fi and open **http://192.168.43.1:8001**.
 - **Configurables**: every `@Configurable` class (`Shooter`, `Turret`, `Hood`, `Intake`, `Robot`, `TurretAimer`, `FieldConfig`, the tuners, TeleOp...) is editable live. **Live edits are lost on restart, so copy final values into the code.**
 - **Graph**: add numeric telemetry keys, e.g. `shooter/targetRpm`, `shooter/rpm`, `shooter/power`, `shooter/error`, `intake/frontAmps`.
 - **Telemetry**: the same lines as the Driver Station.
+- **Field**: the BIOBUZZ field with the robot drawn live (BIOBUZZ TeleOp, Auto, `Tune: Aim`, `Tune: Shot Table`). Blue circle and line = robot and the way its front faces. Green line = turret/shooter direction. Filled dot = the cell being aimed at, hollow dot = our hive's other cell. Select the **Pedro Pathing** preset if it isn't already selected. Red wall is on the left, audience at the bottom.
 - OpModes use `Tel.create(telemetry)`, so everything also goes to the Driver Station. Only numbers passed as numbers graph.
 - FTC Dashboard (`http://192.168.43.1:8080/dash`) still works for the `@Config` fields, but the tuners now report to Panels.
 
@@ -70,10 +71,10 @@ Look for `TODO(tune)` / `TODO(measure)` / `TODO(verify)` in the code. Every one 
    4. Hold R1 to feed balls: it prints the **RPM dip** per shot and the **recovery time**. A small dip and fast recovery set your shot rate.
 6. **Pedro Pathing**: open the AutoTune web UI at `http://192.168.43.1:10158`. Run Mecanum Tuner, Pinpoint Tuner, Foresight Tuner in order, paste each generated config into `pedro/Constants.java`, then verify with Tests.
 7. **Field + aim**:
-   1. Measure the four hive centres and the two start poses in `FieldConfig` (Pedro field coordinates, inches, origin at a field corner). Set `HIVES_MEASURED = true`. Check `SPLIT_ON_X` / `SPLIT_AT_IN`: they define the "half" that picks the hive.
+   1. `FieldConfig` already holds the hive cell positions taken from the official manual drawings (section 5). Measure `RED_START_Y` / `BLUE_START_Y` (half the robot length). On a real field, confirm the cells with `Tune: Aim`, adjust `CELL_OFFSET_IN` / `*_HIVE_X` if needed, then set `HIVES_MEASURED = true`.
    2. Measure `TurretAimer.TURRET_X_IN` / `TURRET_Y_IN` (turret axis relative to the robot centre).
-   3. Run `Tune: Aim (Pinpoint)`: drive or push the robot around. The turret must keep pointing at the right hive. Tune `AIM_OFFSET_DEG` and `Turret.LEAD_SEC` until it's dead on from several spots.
-8. **Shot table**: run `Tune: Shot Table`. At 5 to 7 distances, set the RPM (dpad up/down) and hood (dpad left/right) until the shot goes in, then press SQUARE to record. Copy the printed lines into `Shooter.SHOT_DISTANCE_IN` / `SHOT_RPM` and `Hood.DISTANCE_IN` / `POSITION`.
+   3. Run `Tune: Aim (Pinpoint)` with the Panels Field tab open. Start on the start spot, then drive or push the robot around. The blue robot on Panels must move exactly like the real one, and the turret must keep pointing at the up cell. Tune `AIM_OFFSET_DEG` and `Turret.LEAD_SEC` until it's dead on from several spots.
+8. **Shot fit**: the flywheel follows the team's measured line `rpm = 11.87297·d + 1871.9197` with d in **inches** from the turret axis to the target cell (measured in mm as `0.4674399·d_mm + 1871.9197`). It's in `Shooter.RPM_SLOPE` / `RPM_INTERCEPT`, clamped to 2200 RPM (closest shot, ~27.6 in) – 2900 RPM (farthest, ~86.6 in). The hood goes linearly from `Hood.MIN_POS` (0.30) at the closest shot to `MAX_POS` (0.80) at the farthest. To re-check or refit, use `Tune: Shot Table`: it prints recorded `d (in), rpm, hood` points.
 9. **Auto poses**: the waypoints in `BioBuzzAuto` are relative to the start pose, written for RED. BLUE mirrors them around its own start pose.
 
 ## 4. Controls (`BIOBUZZ TeleOp - RED/BLUE`)
@@ -109,7 +110,8 @@ A stalled intake motor stops itself after about 0.2 s of high current. Release t
 | Left stick Y | hood trim |
 | D-pad up/down | RPM trim ±50 |
 | D-pad left | clear RPM, aim and hood trims |
-| SHARE (hold 1 s) | reset the Pinpoint pose to this alliance's start pose. **Only with the robot on its start spot.** |
+| SHARE (hold 1 s) | reset the Pinpoint pose to this alliance's start pose. **Only with the robot on its start spot.** During INIT, a single press of SHARE on either gamepad does it |
+| OPTIONS | our hive TIPPED: aim at its other cell (also during INIT) |
 
 **Controller feedback (both controllers)**
 
@@ -131,10 +133,10 @@ Both controllers give one rumble blip when the robot becomes ready to shoot.
 | `Tune: Intake` | per-motor power, current, transfer speed, stall thresholds |
 | `Tune: Turret` | servo calibration (angle mapping), speed, wiring-dead-zone behaviour |
 | `Tune: Turret Limits` | creep to each wiring limit and check slack |
-| `Tune: Hood` | hood limits and distance table |
+| `Tune: Hood` | hood limits, and checking hood + RPM against distance |
 | `Tune: Flywheel FF Characterize` | `kV` / `kS` |
 | `Tune: Flywheel` | PID with step metrics and shot-recovery metrics in Panels |
-| `Tune: Aim (Pinpoint)` | hive selection and turret tracking while driving |
+| `Tune: Aim (Pinpoint)` | Pinpoint check on the Panels field, target cell and turret tracking while driving |
 | `Tune: Shot Table` | distance, RPM and hood table, with copy-paste output |
 | `Tune: Servo Positions` | raw positions for the arm (and a raw turret/hood poke) |
 
@@ -165,10 +167,12 @@ It preselects `Simple TeleOp`. The encoder distance assumes goBILDA 312 RPM moto
 
 ## 5. How aiming works
 
-- **Field coordinates:** the Pinpoint is initialised to the alliance start pose (`FieldConfig`), so its pose is the field pose. TeleOp continues from the pose Auto ended on.
-- **Hive choice:** `FieldConfig.select` picks our alliance's hive in the half of the field the robot is in. There's a hysteresis band at the split line so the target doesn't flip-flop.
+- **Field frame (inches):** origin = the corner where the **red** wall meets the **audience** wall. +x runs toward the blue wall (tile columns A→F), +y toward the far wall (rows 1→6). Heading 0 faces the blue wall, counter-clockwise positive, so 90° faces the far wall. Pedro and the Panels field view use the same frame.
+- **Where the robot thinks it is:** TeleOp continues from the pose our Auto ended on. Otherwise, including after a restart or another TeleOp, it starts from the alliance **start pose**. Put the robot on its start spot before INIT, or press SHARE once it is there.
+- **Start spot** (`FieldConfig.*_START_*`): back bumper against the **audience wall**, centred left-right on the 2nd tile from your alliance wall (red **B1**, blue **E1**), square to the tiles, intake facing the far wall. Red is (36, 9, 90°), blue (108, 9, 90°). `START_Y` = half the robot length: measure it. This spot is legal under G304: on your side, touching a wall, not in the loading zone, not touching a flower.
+- **Hive** (Competition Manual 9.6, Figures 9-5, 9-9): one structure in the field centre. The red hive is on the red side (pivot x ≈ 59) and the blue hive on the blue side (x ≈ 85), both at y = 72. Each hive has an **audience** cell and a **far** cell (±`CELL_OFFSET_IN` ≈ 11 in from the pivot). Only the **up** cell scores, and each tip swaps which one is up. At the start, red's audience cell and blue's far cell are up. The turret aims at our up cell, and the operator presses **OPTIONS** whenever our hive tips.
 - **Aim angle:** `TurretAimer` computes the direction from the turret axis to the hive in the robot frame (0 = forward, counter-clockwise positive). The shooter fires backwards, so the typical angle is near 180°. The rate of change of that angle is passed on as feedforward, and `Turret.LEAD_SEC` aims slightly ahead.
-- **Distance** drives the flywheel RPM (`Shooter.SHOT_*`) and the hood position (`Hood.*`).
+- **Distance** drives the flywheel RPM (the `Shooter.RPM_SLOPE` / `RPM_INTERCEPT` line, clamped to `MIN_SHOT_RPM`–`MAX_SHOT_RPM`) and the hood position (`Hood.MIN_POS` → `MAX_POS` over the same span).
 - **Ready to shoot:** flywheel within tolerance for `READY_HOLD_SEC`, turret within `Robot.AIM_TOLERANCE_DEG` of target and not parked at a limit. Once feeding starts, it keeps feeding while the flywheel stays within `FEED_HOLD_TOLERANCE_RPM`, because each ball dips the speed.
 - Shots **don't** compensate for the robot's own velocity yet. Shoot while nearly stopped.
 
@@ -179,4 +183,4 @@ It preselects `Simple TeleOp`. The encoder distance assumes goBILDA 312 RPM moto
 - The servo command is always clamped inside the limits.
 - The servo gives **no feedback**, so `turret/angleDeg` is a model: the command, rate-limited to `SLEW_DEG_PER_SEC`. If the turret physically collides or the servo skips, the model won't know.
 - The turret homes to directly back at every INIT. Make sure nothing blocks it.
-- Unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`TurretSafetyTest`, `FieldConfigTest`, `StallDetectorTest`, `InterpLUTTest`).
+- Unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`TurretSafetyTest`, `FieldConfigTest`, `ShotFitTest`, `StallDetectorTest`, `InterpLUTTest`).

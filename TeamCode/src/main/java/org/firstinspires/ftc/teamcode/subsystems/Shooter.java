@@ -9,7 +9,6 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.config.RobotConfig;
-import org.firstinspires.ftc.teamcode.util.InterpLUT;
 import org.firstinspires.ftc.teamcode.util.MathUtil;
 
 /**
@@ -36,7 +35,7 @@ public class Shooter {
     public static boolean REVERSED = false;              // TODO(verify) flip if wheel spins backwards
 
     // ---------- Controller (power per wheel RPM, at 12 V) ----------
-    public static double kV = 1.0 / 6000.0;  // TODO(tune) from FF characterization
+    public static double kV = 0.00022;       // FF characterize: ~4500 RPM at full power (12 V) TODO(paste exact RESULT)
     public static double kS = 0.03;          // TODO(tune)
     public static double kP = 0.0006;        // TODO(tune)
     public static double kI = 0.0;
@@ -50,10 +49,15 @@ public class Shooter {
     public static double READY_TOLERANCE_RPM = 80;
     public static double READY_HOLD_SEC = 0.08;
 
-    // ---------- Distance -> RPM (range in inches from turret pivot to Cell opening) ----------
-    // TODO(tune): shoot from several distances, record the best RPM, update these two arrays.
-    public static double[] SHOT_DISTANCE_IN = {24, 36, 48, 60, 72, 96, 120};
-    public static double[] SHOT_RPM         = {2600, 2800, 3000, 3250, 3500, 3900, 4300};
+    // ---------- Distance -> RPM: linear fit measured by the team ----------
+    //   rpm = RPM_SLOPE * d + RPM_INTERCEPT, d = inches from the turret axis to the target cell,
+    //   clamped to [MIN_SHOT_RPM, MAX_SHOT_RPM] (closest ~27.6 in, farthest ~86.6 in).
+    // Measured in mm as rpm = 0.4674399 * d_mm + 1871.9197; slope * 25.4 gives the inch form below.
+    // The hood follows the same span: MIN_POS at the closest shot, MAX_POS at the farthest.
+    public static double RPM_SLOPE = 11.87297346;   // RPM per inch
+    public static double RPM_INTERCEPT = 1871.9197;
+    public static double MIN_SHOT_RPM = 2200;       // closest shot
+    public static double MAX_SHOT_RPM = 2900;       // farthest shot
     public static double RPM_OFFSET = 0;     // driver trim, also editable from gamepad
     public static double DEFAULT_RPM = 2350; // used when we have no distance estimate
 
@@ -93,8 +97,28 @@ public class Shooter {
     public static double rpmForDistance(double distanceIn) {
         double base = Double.isNaN(distanceIn)
                 ? DEFAULT_RPM
-                : new InterpLUT(SHOT_DISTANCE_IN, SHOT_RPM).get(distanceIn);
+                : MathUtil.clamp(fitRpm(distanceIn), MIN_SHOT_RPM, MAX_SHOT_RPM);
         return base + RPM_OFFSET;
+    }
+
+    /** The fitted line, unclamped (distance in inches). */
+    public static double fitRpm(double distanceIn) {
+        return RPM_SLOPE * distanceIn + RPM_INTERCEPT;
+    }
+
+    /**
+     * Where a shot from {@code distanceIn} sits between the closest (0) and farthest (1) shot, from the
+     * fitted line. The hood uses this so it goes MIN_POS -> MAX_POS over the same distances.
+     */
+    public static double shotFraction(double distanceIn) {
+        double span = MAX_SHOT_RPM - MIN_SHOT_RPM;
+        if (Double.isNaN(distanceIn) || span <= 0) return Double.NaN;
+        return MathUtil.clamp((fitRpm(distanceIn) - MIN_SHOT_RPM) / span, 0, 1);
+    }
+
+    /** Distance (inches) at which the fit gives {@code rpm}, e.g. the closest/farthest shot. */
+    public static double distanceForRpm(double rpm) {
+        return (rpm - RPM_INTERCEPT) / RPM_SLOPE;
     }
 
     public void stop() {

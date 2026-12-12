@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.config.FieldConfig;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.util.Alliance;
+import org.firstinspires.ftc.teamcode.util.FieldView;
 import org.firstinspires.ftc.teamcode.util.PoseStorage;
 import org.firstinspires.ftc.teamcode.util.Tel;
 
@@ -36,7 +37,7 @@ import static com.pedropathing.api.Paths.line;
 @Configurable
 public abstract class BioBuzzAuto extends LinearOpMode {
     // TODO(measure) all poses - inches / degrees, RED side, relative to the start pose.
-    public static double SHOOT_X = 24, SHOOT_Y = 0, SHOOT_H = 0;
+    public static double SHOOT_X = 24, SHOOT_Y = 0, SHOOT_H = 180; // turned round so the shooter (back) faces the hive
     public static double PICKUP_START_X = 36, PICKUP_START_Y = 12, PICKUP_START_H = 90;
     public static double PICKUP_END_X = 36, PICKUP_END_Y = 36, PICKUP_END_H = 90;
     public static double PARK_X = 30, PARK_Y = 24, PARK_H = 0;
@@ -62,6 +63,8 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         tel = Tel.create(telemetry);
         PoseStorage.alliance = alliance();
         PoseStorage.pose = null;
+        PoseStorage.poseFromAuto = false;
+        FieldView.init();
 
         startPose = FieldConfig.startPose(alliance());
         follower = Constants.create(hardwareMap);
@@ -77,8 +80,9 @@ public abstract class BioBuzzAuto extends LinearOpMode {
             robot.initLoop(follower.pose());
             tel.addData("Alliance", alliance());
             tel.addData("Start pose", "x %.1f  y %.1f  h %.1f", startPose.x(), startPose.y(), Math.toDegrees(startPose.heading()));
-            tel.addData("Aiming at", robot.aimer.getHive().name());
-            if (!FieldConfig.HIVES_MEASURED) tel.addLine("!! Hive positions are placeholders (FieldConfig) !!");
+            tel.addData("Aiming at", robot.aimer.getTargetName());
+            if (!FieldConfig.HIVES_MEASURED) tel.addLine("!! Hive cell positions are from the manual drawings (FieldConfig) !!");
+            FieldView.draw(follower.pose(), robot.turret.getAngleDeg(), robot.aimer.getTarget());
             tel.addLine("Turret homes to directly BACK at INIT");
             tel.update();
         }
@@ -97,10 +101,12 @@ public abstract class BioBuzzAuto extends LinearOpMode {
             runStateMachine();
             robot.update(follower.pose());
             PoseStorage.pose = follower.pose();
+            PoseStorage.poseFromAuto = true;
 
             tel.addData("step", step);
             tel.addData("pose", follower.pose());
             robot.addTelemetry(tel);
+            FieldView.draw(follower.pose(), robot.turret.getAngleDeg(), robot.aimer.getTarget());
             tel.update();
         }
 
@@ -110,6 +116,8 @@ public abstract class BioBuzzAuto extends LinearOpMode {
             follower.update();
             robot.update(follower.pose());
             PoseStorage.pose = follower.pose();
+            PoseStorage.poseFromAuto = true;
+            FieldView.draw(follower.pose(), robot.turret.getAngleDeg(), robot.aimer.getTarget());
         }
         follower.stop();
         robot.stop();

@@ -7,15 +7,13 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.config.RobotConfig;
-import org.firstinspires.ftc.teamcode.util.InterpLUT;
 import org.firstinspires.ftc.teamcode.util.MathUtil;
 
 /**
  * Adjustable hood of the underarm shooter, driven by a goBILDA dual-mode speed servo in SERVO mode.
- * It changes the ball's trajectory with the distance to the hive: position comes from a distance
- * table (DISTANCE_IN -> POSITION), plus a driver trim.
- *
- * Find the table with "Tune: Hood" (hood positions) and "Tune: Shot Table" (distance + RPM + hood together).
+ * It changes the ball's trajectory with the distance to the hive: MIN_POS at the closest shot rising
+ * linearly to MAX_POS at the farthest shot (the same span as the flywheel fit in Shooter), plus a
+ * driver trim.
  */
 @Config
 @Configurable
@@ -26,9 +24,6 @@ public class Hood {
     /** Position at INIT and whenever there is no distance estimate. TODO(tune) */
     public static double DEFAULT_POS = 0.30;
 
-    // Distance (inches from the turret pivot to the hive) -> hood servo position. TODO(tune)
-    public static double[] DISTANCE_IN = {24, 36, 48, 60, 72, 96, 120};
-    public static double[] POSITION    = {0.30, 0.38, 0.46, 0.54, 0.62, 0.71, 0.80};
 
     private final Servo servo;
     private double position;
@@ -43,8 +38,9 @@ public class Hood {
     }
 
     public static double positionForDistance(double distanceIn) {
-        if (Double.isNaN(distanceIn)) return DEFAULT_POS;
-        return new InterpLUT(DISTANCE_IN, POSITION).get(distanceIn);
+        double f = Shooter.shotFraction(distanceIn); // 0 = closest shot, 1 = farthest
+        if (Double.isNaN(f)) return DEFAULT_POS;
+        return MIN_POS + (MAX_POS - MIN_POS) * f;
     }
 
     private static double clampPos(double p) {

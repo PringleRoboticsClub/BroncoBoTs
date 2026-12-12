@@ -13,7 +13,10 @@ import org.firstinspires.ftc.teamcode.config.FieldConfig;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Hood;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.util.Alliance;
+import org.firstinspires.ftc.teamcode.util.FieldView;
 import org.firstinspires.ftc.teamcode.util.PoseStorage;
 import org.firstinspires.ftc.teamcode.util.Tel;
 
@@ -22,25 +25,27 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Builds the distance -> (flywheel RPM, hood position) table. Turret auto-aims from the Pinpoint.
+ * Records (distance, flywheel RPM, hood position) shots to check or refit the Shooter line
+ * (rpm = RPM_SLOPE * d + RPM_INTERCEPT, d in inches). Turret auto-aims from the Pinpoint at our UP cell.
  *
  *   1. Drive to a spot (the distance to the hive is shown), turn the flywheel on, and shoot.
  *   2. Adjust RPM (dpad up/down +/-50) and hood (dpad left/right +/-0.01) until the shot goes in.
  *   3. Press SQUARE to record (distance, rpm, hood). Repeat at 5-7 distances from close to far.
- *   4. Copy the printed lines into Shooter.SHOT_DISTANCE_IN / SHOT_RPM and Hood.DISTANCE_IN / POSITION
- *      (both tables use the SAME distance list, ascending). CIRCLE removes the last record.
+ *   4. Fit a line to the printed (distance in, rpm) pairs and put slope/intercept into Shooter.RPM_SLOPE /
+ *      RPM_INTERCEPT. The hood is linear MIN_POS -> MAX_POS over the same span. CIRCLE removes the last record.
  *
  * gamepad1 (PS5): left stick drive (robot-centric), right stick X rotate
  *   CROSS flywheel on/off      R2 (hold) feed balls (both intake motors) - only when the flywheel is ready
  *   L2 (hold) intake           L1 (hold) reverse
  *   dpad up/down  RPM +/-50    dpad left/right  hood -/+0.01      TRIANGLE  alliance RED/BLUE
  *   SQUARE record   CIRCLE undo last   SHARE reset pose to the alliance start pose
+ *   OPTIONS the hive tipped: aim at the other cell
  */
 @Config
 @Configurable
 @TeleOp(name = "Tune: Shot Table", group = "Tuning")
 public class ShotTableTuner extends OpMode {
-    public static double START_RPM = 3000;
+    public static double START_RPM = 2350;
     public static double START_HOOD = 0.40;
     public static double DRIVE_SCALE = 0.5;
 
@@ -58,7 +63,8 @@ public class ShotTableTuner extends OpMode {
         robot = new Robot(hardwareMap, alliance);
         drive = new Drivetrain(hardwareMap);
         localizer = Constants.createLocalizer(hardwareMap);
-        localizer.setPose(PoseStorage.pose != null ? PoseStorage.pose : FieldConfig.startPose(alliance));
+        localizer.setPose(FieldConfig.startPose(alliance));
+        FieldView.init();
         rpm = START_RPM;
         hoodPos = START_HOOD;
         robot.autoAim = true;
@@ -84,6 +90,7 @@ public class ShotTableTuner extends OpMode {
             robot.setAlliance(alliance);
         }
         if (gamepad1.shareWasPressed()) localizer.setPose(FieldConfig.startPose(alliance));
+        if (gamepad1.optionsWasPressed()) robot.aimer.toggleUpCell();
         if (gamepad1.crossWasPressed()) robot.shooterOn = !robot.shooterOn;
         if (gamepad1.dpadUpWasPressed()) rpm += 50;
         if (gamepad1.dpadDownWasPressed()) rpm = Math.max(0, rpm - 50);
@@ -106,7 +113,10 @@ public class ShotTableTuner extends OpMode {
         if (gamepad1.circleWasPressed() && !records.isEmpty()) records.remove(records.size() - 1);
 
         tel.addData("alliance", alliance);
-        tel.addData("distance to hive (in)", dist);
+        tel.addData("target", robot.aimer.getTargetName());
+        tel.addData("distance to target (in)", dist);
+        tel.addData("fit says RPM / hood", String.format(Locale.US, "%.0f / %.2f",
+                Shooter.rpmForDistance(dist), Hood.positionForDistance(dist)));
         tel.addData("test RPM", rpm);
         tel.addData("test hood", hoodPos);
         tel.addData("ready to shoot", robot.isReadyToShoot());
@@ -114,6 +124,7 @@ public class ShotTableTuner extends OpMode {
         tel.addData("records", records.size());
         printRecords();
         robot.addTelemetry(tel);
+        FieldView.draw(pose, robot.turret.getAngleDeg(), robot.aimer.getTarget());
         tel.update();
     }
 
@@ -121,17 +132,10 @@ public class ShotTableTuner extends OpMode {
         if (records.isEmpty()) return;
         List<double[]> sorted = new ArrayList<>(records);
         sorted.sort((a, b) -> Double.compare(a[0], b[0]));
-        StringBuilder d = new StringBuilder(), r = new StringBuilder(), h = new StringBuilder();
-        for (int i = 0; i < sorted.size(); i++) {
-            String sep = i == 0 ? "" : ", ";
-            d.append(sep).append(String.format(Locale.US, "%.0f", sorted.get(i)[0]));
-            r.append(sep).append(String.format(Locale.US, "%.0f", sorted.get(i)[1]));
-            h.append(sep).append(String.format(Locale.US, "%.2f", sorted.get(i)[2]));
+        tel.addLine("d (in), rpm, hood:");
+        for (double[] rec : sorted) {
+            tel.addLine(String.format(Locale.US, "  %.1f, %.0f, %.2f", rec[0], rec[1], rec[2]));
         }
-        tel.addLine("Shooter.SHOT_DISTANCE_IN = {" + d + "}");
-        tel.addLine("Shooter.SHOT_RPM         = {" + r + "}");
-        tel.addLine("Hood.DISTANCE_IN         = {" + d + "}");
-        tel.addLine("Hood.POSITION            = {" + h + "}");
     }
 
     @Override

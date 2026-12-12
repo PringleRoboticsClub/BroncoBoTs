@@ -2,68 +2,67 @@ package org.firstinspires.ftc.teamcode.config;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import com.pedropathing.math.Pose;
+
+import org.firstinspires.ftc.teamcode.aim.TurretAimer;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.junit.Before;
 import org.junit.Test;
 
+/** BIOBUZZ hive model: one central structure, red hive left of centre, blue right; aim at the UP cell. */
 public class FieldConfigTest {
+    private static final double EPS = 1e-9;
+
     @Before
     public void setUp() {
-        FieldConfig.SPLIT_ON_X = false;
-        FieldConfig.SPLIT_AT_IN = 72;
-        FieldConfig.SPLIT_HYSTERESIS_IN = 6;
-        FieldConfig.RED_LOW_X = 140; FieldConfig.RED_LOW_Y = 4;
-        FieldConfig.RED_HIGH_X = 140; FieldConfig.RED_HIGH_Y = 140;
-        FieldConfig.BLUE_LOW_X = 4; FieldConfig.BLUE_LOW_Y = 4;
-        FieldConfig.BLUE_HIGH_X = 4; FieldConfig.BLUE_HIGH_Y = 140;
+        FieldConfig.RED_HIVE_X = 59; FieldConfig.BLUE_HIVE_X = 85;
+        FieldConfig.HIVE_Y = 72; FieldConfig.CELL_OFFSET_IN = 11;
+        FieldConfig.RED_FAR_CELL_UP_AT_START = false;
+        FieldConfig.BLUE_FAR_CELL_UP_AT_START = true;
+        TurretAimer.TURRET_X_IN = 0; TurretAimer.TURRET_Y_IN = 0; TurretAimer.AIM_OFFSET_DEG = 0;
     }
 
     @Test
-    public void picksOurAllianceHiveInTheCurrentHalf() {
-        FieldConfig.Hive h = FieldConfig.select(Alliance.RED, 60, 20, null);
-        assertEquals(Alliance.RED, h.alliance);
-        assertFalse(h.high);
-        assertEquals(140, h.x, 0);
-        assertEquals(4, h.y, 0);
-
-        h = FieldConfig.select(Alliance.BLUE, 60, 100, null);
-        assertEquals(Alliance.BLUE, h.alliance);
-        assertTrue(h.high);
-        assertEquals(140, h.y, 0);
+    public void cellsSitOnEachAlliancesSideOfCentre() {
+        FieldConfig.Cell redAud = FieldConfig.cell(Alliance.RED, false);
+        FieldConfig.Cell blueFar = FieldConfig.cell(Alliance.BLUE, true);
+        assertTrue(redAud.x < 72);          // red hive on the red (x < 72) side
+        assertTrue(blueFar.x > 72);
+        assertEquals(61, redAud.y, EPS);    // audience cell: toward y = 0
+        assertEquals(83, blueFar.y, EPS);   // far cell: toward y = 144
     }
 
     @Test
-    public void hysteresisPreventsFlipFlopAtTheSplit() {
-        FieldConfig.Hive h = FieldConfig.select(Alliance.RED, 60, 70, null);
-        assertFalse(h.high);
-        // just past the split, but inside the hysteresis band: stay on LOW
-        h = FieldConfig.select(Alliance.RED, 60, 75, h);
-        assertFalse(h.high);
-        // clearly in the other half: switch
-        h = FieldConfig.select(Alliance.RED, 60, 79, h);
-        assertTrue(h.high);
-        // back across the split by less than the band: stay HIGH
-        h = FieldConfig.select(Alliance.RED, 60, 68, h);
-        assertTrue(h.high);
-        h = FieldConfig.select(Alliance.RED, 60, 65, h);
-        assertFalse(h.high);
+    public void aimerStartsOnTheMatchStartUpCellAndToggles() {
+        TurretAimer aimer = new TurretAimer();
+        aimer.update(new Pose(36, 9, Math.toRadians(90)), Alliance.RED);
+        assertFalse(aimer.getTarget().far);  // red starts with its AUDIENCE cell up
+        aimer.toggleUpCell();
+        aimer.update(new Pose(36, 9, Math.toRadians(90)), Alliance.RED);
+        assertTrue(aimer.getTarget().far);
+
+        aimer.forget();
+        aimer.update(new Pose(108, 9, Math.toRadians(90)), Alliance.BLUE);
+        assertTrue(aimer.getTarget().far);   // blue starts with its FAR cell up
     }
 
     @Test
-    public void canSplitOnX() {
-        FieldConfig.SPLIT_ON_X = true;
-        assertTrue(FieldConfig.select(Alliance.RED, 100, 10, null).high);
-        assertFalse(FieldConfig.select(Alliance.RED, 20, 130, null).high);
+    public void desiredTurretAngleIsInTheRobotFrame() {
+        TurretAimer aimer = new TurretAimer();
+        // robot directly on the audience side of the red cell, facing the AUDIENCE (heading 270):
+        // the cell is straight behind the robot -> turret 180 (home)
+        aimer.update(new Pose(59, 31, Math.toRadians(270)), Alliance.RED);
+        assertEquals(180, Math.abs(aimer.getDesiredTurretDeg()), 1e-6);
+        assertEquals(30, aimer.getDistanceIn(), 1e-6);
     }
 
     @Test
-    public void changingAllianceResetsSelection() {
-        FieldConfig.Hive red = FieldConfig.select(Alliance.RED, 60, 100, null);
-        FieldConfig.Hive blue = FieldConfig.select(Alliance.BLUE, 60, 100, red);
-        assertEquals(Alliance.BLUE, blue.alliance);
-        assertTrue(blue.high);
+    public void startPosesAreOnOwnSideAgainstTheAudienceWall() {
+        Pose red = FieldConfig.startPose(Alliance.RED), blue = FieldConfig.startPose(Alliance.BLUE);
+        assertTrue(red.x() < 72);
+        assertTrue(blue.x() > 72);
+        assertEquals(144 - red.x(), blue.x(), EPS); // mirror images
     }
 }

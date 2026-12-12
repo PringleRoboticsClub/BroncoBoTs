@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
+import org.firstinspires.ftc.teamcode.util.FieldView;
 import org.firstinspires.ftc.teamcode.util.MathUtil;
 import org.firstinspires.ftc.teamcode.util.PoseStorage;
 import org.firstinspires.ftc.teamcode.util.Tel;
@@ -25,8 +26,14 @@ import org.firstinspires.ftc.teamcode.util.Tel;
  *
  * Both drivers use Sony PS5 (DualSense) controllers. The PS button is not used.
  *
- * The turret aims itself from the Pinpoint pose at our alliance's hive (the one in the half of the
- * field we are in). The shooter fires out the BACK of the robot; the intake is at the front.
+ * The turret aims itself from the Pinpoint pose at the UP cell of our alliance's hive (the hive is in
+ * the centre of the field; each TIP swaps which cell is up - tell the robot with gamepad 2 OPTIONS).
+ * The shooter fires out the BACK of the robot; the intake is at the front.
+ *
+ * WHERE THE ROBOT THINKS IT IS (Pinpoint pose, shown live on the Panels Field tab):
+ *   - INIT after our Auto: continues from where Auto ended.
+ *   - otherwise: the alliance START pose (FieldConfig) - so put the robot on its start spot before INIT.
+ *   - re-sync any time: put the robot on its start spot and press SHARE (INIT) / hold SHARE 1 s (running).
  *
  * GAMEPAD 1 (driver)
  *   left stick           field-centric translate       right stick X   rotate
@@ -46,7 +53,8 @@ import org.firstinspires.ftc.teamcode.util.Tel;
  *   left stick Y         hood trim (up = more hood position)
  *   dpad up/down         flywheel RPM trim +/-50       dpad left       clear all trims
  *   SHARE (hold 1s)      reset the Pinpoint pose to this alliance's start pose (robot must be at its
- *                        start spot, facing the start heading)
+ *                        start spot, facing the start heading). During INIT a single press does it.
+ *   OPTIONS              the hive TIPPED: aim at our hive's other cell (also works during INIT)
  *
  * CONTROLLER FEEDBACK (both controllers)
  *   lightbar: alliance colour = flywheel off, amber = spinning up / aiming, green = READY (a shot will
@@ -77,6 +85,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
     private double lastTime = 0;
     private Feedback lastFeedback = null;
     private boolean wasReady = false;
+    private String poseSource = "";
 
     private enum Feedback { IDLE, BUSY, READY, AT_LIMIT, STALLED }
 
@@ -88,12 +97,20 @@ public abstract class BioBuzzTeleOp extends OpMode {
         robot = new Robot(hardwareMap, alliance());
         drive = new Drivetrain(hardwareMap);
         localizer = Constants.createLocalizer(hardwareMap);
-        // Field coordinates: continue from where Auto ended, otherwise from the alliance start pose.
-        localizer.setPose(PoseStorage.pose != null ? PoseStorage.pose : FieldConfig.startPose(alliance()));
+        // Field coordinates: continue from where OUR Auto ended, otherwise from the alliance start pose.
+        if (PoseStorage.poseFromAuto && PoseStorage.pose != null) {
+            localizer.setPose(PoseStorage.pose);
+            poseSource = "from Auto";
+        } else {
+            localizer.setPose(FieldConfig.startPose(alliance()));
+            poseSource = "START pose - robot must be on its start spot";
+        }
+        PoseStorage.poseFromAuto = false; // used once
+        FieldView.init();
 
         updateControllerFeedback();
         tel.addData("Alliance", alliance());
-        tel.addData("Pose", PoseStorage.pose != null ? "from Auto" : "alliance start pose");
+        tel.addData("Pose", poseSource);
         addSetupWarnings();
         tel.update();
     }
@@ -102,13 +119,23 @@ public abstract class BioBuzzTeleOp extends OpMode {
     public void init_loop() {
         robot.clearBulkCache();
         localizer.update();
+        if (gamepad1.shareWasPressed() || gamepad2.shareWasPressed()) {
+            localizer.setPose(FieldConfig.startPose(alliance()));
+            poseSource = "START pose (reset with SHARE)";
+            gamepad1.rumble(200);
+            gamepad2.rumble(200);
+        }
+        if (gamepad2.optionsWasPressed()) robot.aimer.toggleUpCell();
         robot.initLoop(localizer.pose()); // turret homes to directly back
         Pose p = localizer.pose();
         tel.addData("Alliance", alliance());
+        tel.addData("Pose", poseSource);
         tel.addData("pose", "x %.1f  y %.1f  h %.1f", p.x(), p.y(), Math.toDegrees(p.heading()));
-        tel.addData("Aiming at", robot.aimer.getHive() == null ? "-" : robot.aimer.getHive().name());
+        tel.addLine("SHARE = robot is on its start spot (reset pose)   GP2 OPTIONS = switch up cell");
+        tel.addData("Aiming at", robot.aimer.getTargetName());
         tel.addData("Turret (homing to back)", "%.0f deg", robot.turret.getAngleDeg());
         addSetupWarnings();
+        FieldView.draw(p, robot.turret.getAngleDeg(), robot.aimer.getTarget());
         tel.update();
     }
 
@@ -150,6 +177,10 @@ public abstract class BioBuzzTeleOp extends OpMode {
             robot.manualTurretDeg = robot.turret.getAngleDeg(); // no jump when switching to manual
         }
         if (gamepad2.squareWasPressed()) robot.arm.toggle();
+        if (gamepad2.optionsWasPressed()) {
+            robot.aimer.toggleUpCell(); // the hive tipped
+            gamepad2.rumbleBlips(2);
+        }
         robot.forceFeed = gamepad2.circle;
 
         double stick = deadband(gamepad2.right_stick_x);
@@ -180,7 +211,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
 
         // ---------------- telemetry ----------------
         tel.addData("SHOOTER", robot.shooterOn ? (robot.shooter.isReady() ? "READY" : "spinning up") : "off");
-        tel.addData("AIM", robot.autoAim ? "AUTO -> " + robot.aimer.getHive().name() : "MANUAL");
+        tel.addData("AIM", robot.autoAim ? "AUTO -> " + robot.aimer.getTargetName() : "MANUAL");
         if (robot.turret.isClamped()) tel.addLine(">> TURRET AT WIRING LIMIT - rotate the robot so the hive is behind you <<");
         if (robot.intake.isStalled()) tel.addLine(">> INTAKE STALL (" + (robot.intake.isFrontStalled() ? "front" : "transfer")
                 + ") - release and press again <<");
@@ -190,6 +221,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
         tel.addData("pose", "x %.1f  y %.1f  h %.1f", pose.x(), pose.y(), Math.toDegrees(pose.heading()));
         drive.addTelemetry(tel);
         robot.addTelemetry(tel);
+        FieldView.draw(pose, robot.turret.getAngleDeg(), robot.aimer.getTarget());
         tel.update();
     }
 
@@ -200,7 +232,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
     }
 
     private void addSetupWarnings() {
-        if (!FieldConfig.HIVES_MEASURED) tel.addLine("!! Hive positions are placeholders (FieldConfig) - aiming will be wrong !!");
+        if (!FieldConfig.HIVES_MEASURED) tel.addLine("!! Hive cell positions are from the manual drawings - confirm with Tune: Aim, then set FieldConfig.HIVES_MEASURED !!");
         if (!Turret.servoCoversRange()) tel.addLine("!! Turret servo range < wiring range: check Turret gearing / SERVO_HOME_POS !!");
     }
 
@@ -224,6 +256,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
             if (sharePressedAt < 0) sharePressedAt = now;
             if (!poseResetLatched && now - sharePressedAt > POSE_RESET_HOLD_SEC) {
                 localizer.setPose(FieldConfig.startPose(alliance()));
+                poseSource = "START pose (reset with SHARE)";
                 gamepad2.rumble(300);
                 poseResetLatched = true;
             }
