@@ -50,7 +50,7 @@ import org.firstinspires.ftc.teamcode.util.Tel;
  *   CROSS                flywheel on/off               TRIANGLE        auto-aim on/off
  *   SQUARE               arm deploy/stow               CIRCLE (hold)   force feed (ignores readiness)
  *   right stick X        auto-aim ON: trim aim  /  auto-aim OFF: rotate turret manually
- *   left stick Y         hood trim (up = more hood position)
+ *   left stick Y         hood trim (up = more hood position); the hood holds HOOD_FIXED_POS for now
  *   dpad up/down         flywheel RPM trim +/-50       dpad left       clear all trims
  *   SHARE (hold 1s)      reset the Pinpoint pose to this alliance's start pose (robot must be at its
  *                        start spot, facing the start heading). During INIT a single press does it.
@@ -67,6 +67,10 @@ public abstract class BioBuzzTeleOp extends OpMode {
     public static double MANUAL_TURRET_DEG_PER_SEC = 120;
     public static double TRIM_DEG_PER_SEC = 10;
     public static double HOOD_TRIM_PER_SEC = 0.15;
+    // Hood does NOT follow distance for now: it holds HOOD_FIXED_POS (+ the gamepad2 left-stick trim).
+    // Set HOOD_FOLLOWS_DISTANCE = true (Panels) to go back to the distance fit.
+    public static boolean HOOD_FOLLOWS_DISTANCE = false;
+    public static double HOOD_FIXED_POS = 0.30;
     public static double RPM_TRIM_STEP = 50;
     public static double LONG_PRESS_SEC = 0.75;
     public static double POSE_RESET_HOLD_SEC = 1.0;
@@ -126,6 +130,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
             gamepad2.rumble(200);
         }
         if (gamepad2.optionsWasPressed()) robot.aimer.toggleUpCell();
+        robot.fixedHoodPos = HOOD_FOLLOWS_DISTANCE ? -1 : HOOD_FIXED_POS;
         robot.initLoop(localizer.pose()); // turret homes to directly back
         Pose p = localizer.pose();
         tel.addData("Alliance", alliance());
@@ -155,6 +160,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
         robot.clearBulkCache();
         localizer.update();
         Pose pose = localizer.pose();
+        robot.fixedHoodPos = HOOD_FOLLOWS_DISTANCE ? -1 : HOOD_FIXED_POS;
 
         // ---------------- driver ----------------
         handleYawReset(now);

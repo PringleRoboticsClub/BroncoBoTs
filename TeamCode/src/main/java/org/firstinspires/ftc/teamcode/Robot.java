@@ -61,7 +61,7 @@ public class Robot {
     /** Spin the flywheel. RPM comes from the distance table unless fixedRpm is set (> 0). */
     public boolean shooterOn = false;
     public double fixedRpm = 0;
-    /** Hood: servo-position trim on top of the distance table, or a fixed position (>= 0 overrides the table). */
+    /** Hood: servo-position trim on top of the distance fit, or on top of a fixed position (>= 0 overrides the fit). */
     public double hoodTrim = 0;
     public double fixedHoodPos = -1;
     /** Release balls as soon as the flywheel is ready and the turret is on target. */
@@ -107,7 +107,7 @@ public class Robot {
         turret.setTargetDeg(Turret.HOME_DEG);
         turret.setFeedforwardDegPerSec(0);
         turret.update();
-        hood.setFromDistance(aimer.getDistanceIn(), hoodTrim);
+        setHood();
         hood.update();
     }
 
@@ -123,8 +123,7 @@ public class Robot {
         }
 
         // ---- hood (always follows distance so it is already set when the flywheel is ready) ----
-        if (fixedHoodPos >= 0) hood.setPosition(fixedHoodPos);
-        else hood.setFromDistance(aimer.getDistanceIn(), hoodTrim);
+        setHood();
 
         // ---- flywheel ----
         if (shooterOn) {
@@ -148,6 +147,12 @@ public class Robot {
         hood.update();
         intake.update();
         arm.update();
+    }
+
+    /** Fixed position (+ trim) when fixedHoodPos >= 0, otherwise follows the distance (+ trim). */
+    private void setHood() {
+        if (fixedHoodPos >= 0) hood.setPosition(fixedHoodPos + hoodTrim);
+        else hood.setFromDistance(aimer.getDistanceIn(), hoodTrim);
     }
 
     public boolean isFeeding() { return feeding; }
