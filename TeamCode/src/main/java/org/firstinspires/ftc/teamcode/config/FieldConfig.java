@@ -54,11 +54,12 @@ public final class FieldConfig {
     // ---------- Start poses (heading in degrees) ----------
     // Legal start (G304): on your side (red: columns A-C = x < 72, blue: D-F = x > 72), touching a wall,
     // not in the LOADING ZONE, not touching a FLOWER.
-    // Our spot: BACK bumper against the AUDIENCE wall, robot centred left-right on the 2nd tile from our
-    // alliance wall (red tile B1 / blue tile E1), square to the tiles, intake facing the far wall
-    // (heading 90). START_Y = distance from the audience wall to the robot centre = half the robot length.
-    public static double RED_START_X = 36, RED_START_Y = 9, RED_START_H_DEG = 90;   // TODO(measure) START_Y
-    public static double BLUE_START_X = 108, BLUE_START_Y = 9, BLUE_START_H_DEG = 90; // TODO(measure) START_Y
+    // Our spots (team-measured): INTAKE facing AWAY from the hive, so the shooter (back of the robot)
+    // faces the hive and the turret starts at HOME (straight back) already pointing at the up cell.
+    //   RED : (60, 10) near the AUDIENCE wall, intake toward the audience (heading 270)
+    //   BLUE: (84, 132) near the FAR wall, intake toward the far wall (heading 90)
+    public static double RED_START_X = 60, RED_START_Y = 10, RED_START_H_DEG = 270;
+    public static double BLUE_START_X = 84, BLUE_START_Y = 132, BLUE_START_H_DEG = 90;
 
     /** One aim point: a hive cell opening (x, y). */
     public static final class Cell {

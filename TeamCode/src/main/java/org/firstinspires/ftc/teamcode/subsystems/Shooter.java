@@ -35,9 +35,9 @@ public class Shooter {
     public static boolean REVERSED = false;              // TODO(verify) flip if wheel spins backwards
 
     // ---------- Controller (power per wheel RPM, at 12 V) ----------
-    public static double kV = 0.00022;       // FF characterize: ~4500 RPM at full power (12 V) TODO(paste exact RESULT)
+    public static double kV = 0.0008;        // team setting
     public static double kS = 0.03;          // TODO(tune)
-    public static double kP = 0.0006;        // TODO(tune)
+    public static double kP = 2.0;           // team setting
     public static double kI = 0.0;
     public static double kD = 0.0;           // on measured RPM (no kick when the target changes); usually 0 for a flywheel
     public static double I_ZONE_RPM = 250;   // integral only accumulates inside this error band

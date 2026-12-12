@@ -59,10 +59,16 @@ public class FieldConfigTest {
     }
 
     @Test
-    public void startPosesAreOnOwnSideAgainstTheAudienceWall() {
+    public void startPosesAreOnOwnSideFacingAwayFromTheHive() {
         Pose red = FieldConfig.startPose(Alliance.RED), blue = FieldConfig.startPose(Alliance.BLUE);
         assertTrue(red.x() < 72);
         assertTrue(blue.x() > 72);
         assertEquals(144 - red.x(), blue.x(), EPS); // mirror images
+        // turret at HOME (180, straight back) already points at the start up cell (within a few deg)
+        for (Alliance a : Alliance.values()) {
+            TurretAimer aimer = new TurretAimer();
+            aimer.update(FieldConfig.startPose(a), a);
+            assertEquals(180, Math.abs(aimer.getDesiredTurretDeg()), 5);
+        }
     }
 }
