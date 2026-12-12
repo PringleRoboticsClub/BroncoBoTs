@@ -55,7 +55,7 @@ public class Shooter {
     public static double[] SHOT_DISTANCE_IN = {24, 36, 48, 60, 72, 96, 120};
     public static double[] SHOT_RPM         = {2600, 2800, 3000, 3250, 3500, 3900, 4300};
     public static double RPM_OFFSET = 0;     // driver trim, also editable from gamepad
-    public static double DEFAULT_RPM = 3200; // used when we have no distance estimate
+    public static double DEFAULT_RPM = 2350; // used when we have no distance estimate
 
     private final DcMotorEx motor;
     private final VoltageMonitor voltage;

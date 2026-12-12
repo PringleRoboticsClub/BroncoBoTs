@@ -38,8 +38,8 @@ public class Intake {
 
     // Power per state (front, transfer).
     public static double INTAKE_FRONT_POWER = 1.0;
-    public static double TRANSFER_INTAKE_POWER = 0.25;  // LIMITED so balls stop before the turret  TODO(tune)
-    public static double FEED_FRONT_POWER = 0.8;
+    public static double TRANSFER_INTAKE_POWER = 0.40;  // LIMITED so balls stop before the turret  TODO(tune)
+    public static double FEED_FRONT_POWER = 1.0;
     public static double FEED_TRANSFER_POWER = 1.0;
     public static double OUTTAKE_FRONT_POWER = -0.6;
     public static double OUTTAKE_TRANSFER_POWER = -0.6;

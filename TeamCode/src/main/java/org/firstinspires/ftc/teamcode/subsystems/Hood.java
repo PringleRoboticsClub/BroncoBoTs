@@ -21,14 +21,14 @@ import org.firstinspires.ftc.teamcode.util.MathUtil;
 @Configurable
 public class Hood {
     public static boolean REVERSED = false;
-    /** Mechanical limits of the hood in servo position. TODO(measure) so the hood never hits its stops. */
-    public static double MIN_POS = 0.0, MAX_POS = 1.0;
+    /** Mechanical limits of the hood in servo position (measured on the robot). */
+    public static double MIN_POS = 0.30, MAX_POS = 0.80;
     /** Position at INIT and whenever there is no distance estimate. TODO(tune) */
     public static double DEFAULT_POS = 0.30;
 
     // Distance (inches from the turret pivot to the hive) -> hood servo position. TODO(tune)
     public static double[] DISTANCE_IN = {24, 36, 48, 60, 72, 96, 120};
-    public static double[] POSITION    = {0.20, 0.28, 0.36, 0.44, 0.52, 0.62, 0.72};
+    public static double[] POSITION    = {0.30, 0.38, 0.46, 0.54, 0.62, 0.71, 0.80};
 
     private final Servo servo;
     private double position;

@@ -10,7 +10,7 @@ package org.firstinspires.ftc.teamcode.config;
  *   intakeMotor     FRONT intake: drives two sets of shafts that pull balls fast into the funnel
  *   transferMotor   FUNNEL wheels: moves the ball through the funnel and lifts it into the turret
  * Servos (all goBILDA dual-mode speed servos, used in SERVO (positional) mode)
- *   turretServo     rotates the turret (240 deg of wiring-safe travel, home = pointing BACK)
+ *   turretServo     rotates the turret (120 deg of travel, +/-60 about home = pointing BACK)
  *   hoodServo       adjustable hood on the underarm shooter (changes the shot trajectory)
  *   armLeft / armRight   arm in front of the robot (mirrored pair)
  * I2C

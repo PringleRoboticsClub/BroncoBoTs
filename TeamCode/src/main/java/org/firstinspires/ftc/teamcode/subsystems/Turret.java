@@ -18,9 +18,9 @@ import org.firstinspires.ftc.teamcode.util.PoseStorage;
  * counter-clockwise seen from above. The shooter fires out the BACK of the robot (the intake is at
  * the front), so the turret's HOME is 180 deg.
  *
- * WIRING SAFETY (the turret can never spin freely - wires run through it): only 240 deg of travel,
- * centred on home, so the turret can reach [60, 300] deg. The 120 deg gap in FRONT of the robot is
- * the dead zone it never crosses.
+ * TRAVEL: the servo drives a small gear on a big turret gear, so the servo's full stroke gives only
+ * 120 deg of turret travel, centred on home: the turret can reach [120, 240] deg (+/-60 from back).
+ * Everything outside that (the front and both sides) is the dead zone it never crosses.
  *   - Any requested angle is resolved to an equivalent angle (+/- n*360) INSIDE the limits, choosing
  *     the one closest to where the turret is now. If the target is in the dead zone, the turret parks
  *     at the nearer limit; once the target comes out the other side it unwinds the long way round
@@ -41,13 +41,13 @@ import org.firstinspires.ftc.teamcode.util.PoseStorage;
 public class Turret {
     // ---------- Wiring-safe travel ----------
     public static double HOME_DEG = 180;             // direction the turret faces when homed: directly BACK
-    public static double HALF_RANGE_DEG = 120;       // travel each side of home (240 total)
+    public static double HALF_RANGE_DEG = 60;        // travel each side of home (120 total: the servo's full stroke through the gears)
     public static double LIMIT_MARGIN_DEG = 3;       // stay this far inside the limit
     public static double WRAP_HYSTERESIS_DEG = 15;
 
     // ---------- Servo mapping ----------
     public static double SERVO_RANGE_DEG = 300;        // servo shaft travel for position 0 -> 1 in servo mode TODO(verify)
-    public static double SERVO_DEG_PER_TURRET_DEG = 1.0; // servo degrees per turret degree (gear ratio) TODO(measure)
+    public static double SERVO_DEG_PER_TURRET_DEG = 2.5; // servo deg per turret deg: small gear drives big gear, 300 servo deg -> 120 turret deg
     public static double SERVO_HOME_POS = 0.5;         // servo position when the turret faces HOME_DEG TODO(measure)
     public static boolean SERVO_REVERSED = false;      // TODO(verify): + turret deg (CCW) must be + servo position
 

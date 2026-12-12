@@ -7,7 +7,7 @@ Requires **Android Studio Narwhal 3 Feature Drop or later**, because SDK 12 uses
 ## 0. The robot, as the code models it
 
 - **Shooter**: a 6000 RPM motor spins a flywheel on a **turret**. It's an underarm shooter that fires out the **back** of the robot (the intake is at the front).
-- **Turret**: rotated by a goBILDA dual-mode **speed servo** used in **servo (positional) mode**. Wiring allows only **240°** of travel, centred on **home = directly back**. There's no position feedback, so the code models the angle (see section 5).
+- **Turret**: rotated by a goBILDA dual-mode **speed servo** used in **servo (positional) mode**. The servo drives a small gear on the big turret gear, so the turret has only **120°** of travel (±60°), centred on **home = directly back**. There's no position feedback, so the code models the angle (see section 5).
 - **Hood**: a second dual-mode speed servo on the turret tilts the hood to change the ball's trajectory with distance to the hive.
 - **No camera, no gate.** The turret aims from the **Pinpoint** pose only. It targets the hive of our alliance that is in the half of the field the robot is currently in.
 - **Intake**: two motors. The **front** motor drives two sets of shafts that pull balls fast into the funnel. The **transfer** motor drives three sets of wheels that move the ball through the funnel and lift it into the turret. With no gate, the transfer motor runs **slowly** while intaking so balls don't reach the turret. Both run to shoot.
@@ -58,7 +58,7 @@ Look for `TODO(tune)` / `TODO(measure)` / `TODO(verify)` in the code. Every one 
    1. Run `Tune: Turret`. It starts in CALIBRATE: **raw servo positions with no limits**, so go slowly (dpad up/down = ±0.01).
    2. Point the turret directly **back** and press CIRCLE (point A). Leave `POINT_A_DEG = 180`.
    3. Move it a known angle away (measure with a protractor), press SQUARE (point B), and set `POINT_B_DEG` to its robot-frame angle (0 = forward, + = counter-clockwise from above).
-   4. Copy the three `RESULT` lines into `Turret` (`SERVO_DEG_PER_TURRET_DEG`, `SERVO_HOME_POS`, `SERVO_REVERSED`). If it says the servo reaches less than ±120°, the gearing or `SERVO_HOME_POS` is wrong for 240° of travel.
+   4. Copy the three `RESULT` lines into `Turret` (`SERVO_DEG_PER_TURRET_DEG`, `SERVO_HOME_POS`, `SERVO_REVERSED`). If it says the servo reaches less than ±60°, the gearing or `SERVO_HOME_POS` is wrong for 120° of travel.
    5. **Validate the limits** with `Tune: Turret Limits`: hold L1 / R1 to creep to each limit. At each end the wires must still have slack. If not, lower `Turret.HALF_RANGE_DEG` or raise `LIMIT_MARGIN_DEG` (takes effect immediately).
    6. STEP mode: set `Turret.SLEW_DEG_PER_SEC` to the turret's real speed. Time one move: `SLEW = 2 × STEP_DEG / seconds`. A wrong value makes "ready to shoot" fire too early or too late.
    7. SWEEP mode: the turret must stop at a limit and then unwind the long way. It must **never** cross the front dead zone. STICK mode: point the stick at the front and check the turret parks at a limit.
@@ -174,7 +174,7 @@ It preselects `Simple TeleOp`. The encoder distance assumes goBILDA 312 RPM moto
 
 ## 6. Turret wiring safety
 
-- Travel is 240°, centred on home (directly back): robot-frame `[60°, 300°]`, minus `LIMIT_MARGIN_DEG`. The 120° gap in **front** is the dead zone.
+- Travel is 120°, centred on home (directly back): robot-frame `[120°, 240°]`, minus `LIMIT_MARGIN_DEG`. Everything outside that (front and both sides) is the dead zone, so the driver must keep the robot's back roughly toward the hive.
 - Any requested angle resolves to an equivalent angle inside the range, nearest to the current one. If the hive is in the dead zone, the turret parks at the nearer limit and telemetry shows a warning. When the hive comes out the other side, the turret unwinds the long way, never through the wires.
 - The servo command is always clamped inside the limits.
 - The servo gives **no feedback**, so `turret/angleDeg` is a model: the command, rate-limited to `SLEW_DEG_PER_SEC`. If the turret physically collides or the servo skips, the model won't know.
