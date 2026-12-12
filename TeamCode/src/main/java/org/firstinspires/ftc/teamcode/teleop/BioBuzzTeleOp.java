@@ -77,6 +77,11 @@ public abstract class BioBuzzTeleOp extends OpMode {
 
     protected abstract Alliance alliance();
 
+    /** Where the robot starts (and where SHARE resets the pose to). Override for other start spots. */
+    protected Pose startPose() {
+        return FieldConfig.startPose(alliance());
+    }
+
     private Robot robot;
     private Drivetrain drive;
     private PinpointLocalizer localizer;
@@ -106,7 +111,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
             localizer.setPose(PoseStorage.pose);
             poseSource = "from Auto";
         } else {
-            localizer.setPose(FieldConfig.startPose(alliance()));
+            localizer.setPose(startPose());
             poseSource = "START pose - robot must be on its start spot";
         }
         PoseStorage.poseFromAuto = false; // used once
@@ -124,7 +129,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
         robot.clearBulkCache();
         localizer.update();
         if (gamepad1.shareWasPressed() || gamepad2.shareWasPressed()) {
-            localizer.setPose(FieldConfig.startPose(alliance()));
+            localizer.setPose(startPose());
             poseSource = "START pose (reset with SHARE)";
             gamepad1.rumble(200);
             gamepad2.rumble(200);
@@ -261,7 +266,7 @@ public abstract class BioBuzzTeleOp extends OpMode {
         if (gamepad2.share) {
             if (sharePressedAt < 0) sharePressedAt = now;
             if (!poseResetLatched && now - sharePressedAt > POSE_RESET_HOLD_SEC) {
-                localizer.setPose(FieldConfig.startPose(alliance()));
+                localizer.setPose(startPose());
                 poseSource = "START pose (reset with SHARE)";
                 gamepad2.rumble(300);
                 poseResetLatched = true;
