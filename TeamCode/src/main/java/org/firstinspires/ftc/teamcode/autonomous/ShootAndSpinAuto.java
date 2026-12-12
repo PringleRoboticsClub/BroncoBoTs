@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.config.FieldConfig;
 import org.firstinspires.ftc.teamcode.config.RobotConfig;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
+import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.FieldView;
@@ -21,12 +22,12 @@ import org.firstinspires.ftc.teamcode.util.Tel;
 
 /**
  * Simple auto, one OpMode for both alliances:
- *   1. SHOOT the preloaded balls from the start spot (turret auto-aims at our up cell).
- *   2. MOVE 1 ft TOWARD THE HIVE (the robot starts with its back to the hive, so this drives backwards).
+ *   1. SHOOT (timed, turret held at HOME): flywheel at SHOOT_RPM from 0 s, intake feeds from 5 s,
+ *      flywheel + intake off at 10 s.
+ *   2. MOVE 1 ft BACKWARD (the robot starts with its back to the hive, so this is toward the hive).
  *   3. SPIN in place at full speed for SPIN_SEC, then stop.
  *
  * DRIVE: plain drive-motor ENCODERS (RUN_TO_POSITION), no Pedro / Pinpoint path following.
- * The robot doesn't move while shooting, so the turret aims from the fixed start pose.
  * After the spin the pose is unknown, so TeleOp starts from the start pose (not this auto's pose).
  *
  * INIT: gamepad1 CIRCLE = RED, SQUARE = BLUE (default: the alliance of the last OpMode, else RED).
@@ -36,8 +37,16 @@ import org.firstinspires.ftc.teamcode.util.Tel;
 @Configurable
 @Autonomous(name = "Auto - Shoot, Move 1ft, Spin", group = "Competition")
 public class ShootAndSpinAuto extends LinearOpMode {
-    public static double SHOOT_TIME_SEC = 4.0;   // time allowed for spin-up + firing all preloads
-    public static double AIM_TIMEOUT_SEC = 2.0;  // fire anyway (flywheel ready) if the turret hasn't locked by then
+    // Timed shooting (no ready/aim checks): flywheel on at 0 s, intake feeds from FEED_START_SEC,
+    // flywheel + intake off at SHOOT_END_SEC.
+    public static double SHOOT_RPM = 2400;
+    public static double FEED_START_SEC = 5.0;
+    public static double SHOOT_END_SEC = 10.0;
+    // Intake powers while feeding. The first run with +1 / +1 (Intake FEED) ran the intake the WRONG way,
+    // so these are -1. If the TeleOp intake is also backwards, fix Intake.FRONT_REVERSED /
+    // TRANSFER_REVERSED instead and set these back to +1.
+    public static double FEED_FRONT_POWER = -1.0;
+    public static double FEED_TRANSFER_POWER = -1.0;
     public static double MOVE_IN = 12;           // distance toward the hive
     public static double MOVE_POWER = 0.4;
     public static double MOVE_TIMEOUT_SEC = 3.0;
@@ -61,7 +70,8 @@ public class ShootAndSpinAuto extends LinearOpMode {
         DcMotor[] right = { motor(RobotConfig.FRONT_RIGHT, Drivetrain.FRONT_RIGHT_DIR), motor(RobotConfig.BACK_RIGHT, Drivetrain.BACK_RIGHT_DIR) };
         DcMotor[] all = { left[0], left[1], right[0], right[1] };
         Robot robot = new Robot(hardwareMap, alliance);
-        robot.autoAim = true;
+        robot.autoAim = false;                  // turret stays at HOME (straight back = toward the hive)
+        robot.manualTurretDeg = Turret.HOME_DEG;
         robot.arm.stow();
 
         while (opModeInInit()) {
@@ -78,7 +88,7 @@ public class ShootAndSpinAuto extends LinearOpMode {
             tel.addData("Alliance", "%s   (gamepad1 CIRCLE = RED, SQUARE = BLUE)", alliance);
             tel.addData("Start pose", "x %.1f  y %.1f  h %.0f", p.x(), p.y(), Math.toDegrees(p.heading()));
             tel.addData("Aiming at", robot.aimer.getTargetName());
-            tel.addLine("Plan: shoot preloads -> 1 ft toward hive -> spin " + SPIN_SEC + " s");
+            tel.addLine("Plan: flywheel " + SHOOT_RPM + " rpm, feed at " + FEED_START_SEC + " s, stop at " + SHOOT_END_SEC + " s -> back 1 ft -> spin " + SPIN_SEC + " s");
             FieldView.draw(p, robot.turret.getAngleDeg(), robot.aimer.getTarget());
             tel.update();
         }
@@ -92,6 +102,7 @@ public class ShootAndSpinAuto extends LinearOpMode {
         Step step = Step.SHOOT;
         ElapsedTime timer = new ElapsedTime();
         robot.shooterOn = true;
+        robot.fixedRpm = SHOOT_RPM;
 
         while (opModeIsActive() && step != Step.DONE) {
             robot.clearBulkCache();
@@ -99,13 +110,16 @@ public class ShootAndSpinAuto extends LinearOpMode {
 
             switch (step) {
                 case SHOOT:
-                    robot.shootRequested = true;
-                    robot.forceFeed = !robot.isReadyToShoot() && timer.seconds() > AIM_TIMEOUT_SEC
-                            && robot.shooter.isReady();
-                    if (timer.seconds() > SHOOT_TIME_SEC) {
-                        robot.shootRequested = false;
-                        robot.forceFeed = false;
+                    robot.shootRequested = false;
+                    robot.forceFeed = false;
+                    if (timer.seconds() >= FEED_START_SEC) {
+                        robot.intake.setManual(FEED_FRONT_POWER, FEED_TRANSFER_POWER);
+                        robot.intakeRequest = Intake.State.MANUAL;
+                    }
+                    if (timer.seconds() >= SHOOT_END_SEC) {
+                        robot.intakeRequest = Intake.State.OFF;
                         robot.shooterOn = false;
+                        robot.fixedRpm = 0;
                         // the back of the robot faces the hive: "toward the hive" = straight backwards
                         int ticks = (int) Math.round(-MOVE_IN * DRIVE_TICKS_PER_REV / (Math.PI * WHEEL_DIAMETER_IN));
                         for (DcMotor m : all) {
@@ -123,9 +137,6 @@ public class ShootAndSpinAuto extends LinearOpMode {
                     boolean busy = false;
                     for (DcMotor m : all) busy |= m.isBusy();
                     if ((!busy && timer.seconds() > 0.2) || timer.seconds() > MOVE_TIMEOUT_SEC) { // 0.2 s: let RUN_TO_POSITION start
-                        // turret home and auto-aim off so it doesn't chase the hive while spinning
-                        robot.autoAim = false;
-                        robot.manualTurretDeg = Turret.HOME_DEG;
                         for (DcMotor m : all) m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
                         setSpin(left, right, SPIN_POWER);
                         step = Step.SPIN;
