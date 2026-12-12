@@ -64,6 +64,9 @@ public final class FieldConfig {
     // RED PARK start (RED PARK AUTO / RED PARK TELEOP): near the FAR wall on the red side, intake facing
     // AWAY from the hive = toward the far wall (heading 90), square to the tiles.
     public static double RED_PARK_START_X = 11, RED_PARK_START_Y = 132, RED_PARK_START_H_DEG = 90;
+    // BLUE PARK start (BLUE PARK AUTO / BLUE PARK TELEOP): near the AUDIENCE wall on the blue side, intake
+    // facing the HIVE side = toward the far wall (heading 90), square to the tiles.
+    public static double BLUE_PARK_START_X = 132, BLUE_PARK_START_Y = 11, BLUE_PARK_START_H_DEG = 90;
 
     /** One aim point: a hive cell opening (x, y). */
     public static final class Cell {
@@ -96,6 +99,10 @@ public final class FieldConfig {
 
     public static Pose redParkStartPose() {
         return new Pose(RED_PARK_START_X, RED_PARK_START_Y, Math.toRadians(RED_PARK_START_H_DEG));
+    }
+
+    public static Pose blueParkStartPose() {
+        return new Pose(BLUE_PARK_START_X, BLUE_PARK_START_Y, Math.toRadians(BLUE_PARK_START_H_DEG));
     }
 
     public static Pose startPose(Alliance a) {
