@@ -17,8 +17,8 @@ import org.firstinspires.ftc.teamcode.config.RobotConfig;
  * (same motor names and mixing math).
  * Only used in TeleOp - Pedro Pathing drives the motors in Autonomous.
  *
- * IMU: the Control Hub lies FLAT with its logo/label facing UP and its USB ports pointing to the
- * BACK of the robot. If the hub is ever remounted, change HUB_LOGO / HUB_USB to match, or
+ * IMU: the Control Hub is mounted on its side with its logo/label facing the robot's RIGHT and its
+ * USB ports pointing to the BACK of the robot. If the hub is ever remounted, change HUB_LOGO / HUB_USB to match, or
  * field-centric drive will be rotated (e.g. pushing forward drives sideways).
  */
 @Config
@@ -26,13 +26,14 @@ public class Drivetrain {
     // Wheel directions: + power must spin each wheel so the robot moves FORWARD.
     // Shared with Pedro (pedro/Constants.java) so TeleOp and Auto always agree.
     // Check with "Tune: Drive Motors" (CROSS = all four forward). Dashboard edits apply on OpMode re-init.
-    public static DcMotorSimple.Direction FRONT_LEFT_DIR  = DcMotorSimple.Direction.FORWARD; // from Tune: Drive Motors
-    public static DcMotorSimple.Direction BACK_LEFT_DIR   = DcMotorSimple.Direction.FORWARD; // from Tune: Drive Motors
-    public static DcMotorSimple.Direction FRONT_RIGHT_DIR = DcMotorSimple.Direction.FORWARD;
-    public static DcMotorSimple.Direction BACK_RIGHT_DIR  = DcMotorSimple.Direction.FORWARD; // from Tune: Drive Motors
+    // All four were flipped after Tune: Drive Motors showed every wheel spinning backwards.
+    public static DcMotorSimple.Direction FRONT_LEFT_DIR  = DcMotorSimple.Direction.REVERSE;
+    public static DcMotorSimple.Direction BACK_LEFT_DIR   = DcMotorSimple.Direction.REVERSE;
+    public static DcMotorSimple.Direction FRONT_RIGHT_DIR = DcMotorSimple.Direction.REVERSE;
+    public static DcMotorSimple.Direction BACK_RIGHT_DIR  = DcMotorSimple.Direction.REVERSE;
 
     public static final RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO =
-            RevHubOrientationOnRobot.LogoFacingDirection.UP;
+            RevHubOrientationOnRobot.LogoFacingDirection.RIGHT;
     public static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB =
             RevHubOrientationOnRobot.UsbFacingDirection.BACKWARD;
 

@@ -5,23 +5,23 @@ package org.firstinspires.ftc.teamcode.config;
  * Driver Station robot configuration exactly (case sensitive).
  *
  * Motors
- *   frontLeft / frontRight / backLeft / backRight  goBILDA drive motors (program_drivetrain wiring)
- *   shooterMotor   goBILDA 5203 6000 RPM (1:1), drives the 96 mm flywheel via 2 mm GT2 belt
- *   turretMotor    goBILDA 5203 117 RPM (50.9:1) - encoder cable required
- *   intakeMotor    goBILDA 5203 1620/1650 RPM (3.7:1)
- * Servos
+ *   frontLeft / frontRight / backLeft / backRight  goBILDA drive motors
+ *   shooterMotor    goBILDA 5203 6000 RPM (1:1), drives the flywheel on the turret
+ *   intakeMotor     FRONT intake: drives two sets of shafts that pull balls fast into the funnel
+ *   transferMotor   FUNNEL wheels: moves the ball through the funnel and lifts it into the turret
+ * Servos (all goBILDA dual-mode speed servos, used in SERVO (positional) mode)
+ *   turretServo     rotates the turret (120 deg of travel, +/-60 about home = pointing BACK)
+ *   hoodServo       adjustable hood on the underarm shooter (changes the shot trajectory)
  *   armLeft / armRight   arm in front of the robot (mirrored pair)
- *   gateServo            gate that stops balls from entering the turret
  * I2C
  *   pinpoint   goBILDA Pinpoint odometry computer (configure as "goBILDA Pinpoint Odometry Computer")
  *   imu        Control Hub IMU (used by field-centric drive)
- * USB
- *   Webcam 1   global-shutter USB camera
+ * There is no camera and no gate.
  */
 public final class RobotConfig {
     private RobotConfig() {}
 
-    // Drive (names unchanged from the program_drivetrain branch)
+    // Drive
     public static final String FRONT_LEFT  = "frontLeft";
     public static final String FRONT_RIGHT = "frontRight";
     public static final String BACK_LEFT   = "backLeft";
@@ -31,12 +31,10 @@ public final class RobotConfig {
 
     // Mechanisms
     public static final String SHOOTER      = "shooterMotor";
-    public static final String TURRET_MOTOR = "turretMotor";
     public static final String INTAKE       = "intakeMotor";
+    public static final String TRANSFER     = "transferMotor";
+    public static final String TURRET_SERVO = "turretServo";
+    public static final String HOOD_SERVO   = "hoodServo";
     public static final String ARM_LEFT     = "armLeft";
     public static final String ARM_RIGHT    = "armRight";
-    public static final String GATE         = "gateServo";
-
-    // Vision
-    public static final String WEBCAM = "Webcam 1";
 }

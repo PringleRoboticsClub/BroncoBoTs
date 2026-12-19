@@ -1,8 +1,6 @@
 package org.firstinspires.ftc.teamcode.tuning;
 
-import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
-import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -11,6 +9,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.VoltageMonitor;
+import org.firstinspires.ftc.teamcode.util.Tel;
 
 import java.util.List;
 
@@ -19,7 +18,7 @@ import java.util.List;
  *
  * Runs the flywheel open-loop at several power levels, records the steady-state RPM at each,
  * normalizes power to 12 V, and fits   power12V = kS + kV * rpm   with least squares.
- * Copy the printed kV / kS into Shooter (or onto the Dashboard "Shooter" card).
+ * Copy the printed kV / kS into Shooter (or onto the Panels "Shooter" configurables card).
  *
  * Keep hands clear: the flywheel will run up to full speed.
  */
@@ -34,7 +33,7 @@ public class FlywheelFeedforwardTuner extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        Telemetry tel = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
+        Telemetry tel = Tel.create(telemetry);
         List<LynxModule> hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule h : hubs) h.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
         VoltageMonitor voltage = new VoltageMonitor(hardwareMap);

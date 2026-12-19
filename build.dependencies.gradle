@@ -3,6 +3,7 @@ repositories {
     google() // Needed for androidx
     maven { url = 'https://repo.dairy.foundation/releases/' } // Pedro Pathing AutoTune
     maven { url = 'https://maven.brott.dev/' }                // FTC Dashboard
+    maven { url = 'https://mymaven.bylazar.com/releases' }    // Panels (tuning UI)
 }
 
 dependencies {
@@ -22,4 +23,7 @@ dependencies {
 
     // FTC Dashboard: live @Config tuning + graphs (flywheel / turret PID visualization)
     implementation 'com.acmerobotics.dashboard:dashboard:0.5.1'
+
+    // Panels: live @Configurable editing + graphs + telemetry at http://192.168.43.1:8001
+    implementation 'com.bylazar:fullpanels:1.0.20'
 }

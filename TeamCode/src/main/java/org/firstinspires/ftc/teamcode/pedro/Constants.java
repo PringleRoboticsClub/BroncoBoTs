@@ -53,8 +53,12 @@ public class Constants {
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD); // TODO(tune): SWINGARM if applicable
         c.xPodOffset.set(0.0);  // TODO(tune) forward pod's sideways offset (left = +)
         c.yPodOffset.set(0.0);  // TODO(tune) strafe pod's forward offset (forward = +)
-        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD); // TODO(tune)
-        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD); // TODO(tune)
+        // Both REVERSED: with FORWARD the Panels robot moved opposite to the real robot.
+        // Check: push the robot FORWARD (intake first) -> it must move intake-first on the Panels field;
+        // push it LEFT -> it must move to its own left. If only one axis is wrong, flip just that pod:
+        //   xPod = forward/back pod, yPod = left/right (strafe) pod.
+        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
+        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
         c.globalDistanceUnit.set(DistanceUnit.INCH);
         c.offsetUnits.set(DistanceUnit.INCH);
     });
